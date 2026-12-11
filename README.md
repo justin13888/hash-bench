@@ -29,7 +29,8 @@ Each cell is warmed up, auto-calibrated so a timed batch spans at least 0.5 ms, 
 | BLAKE3 (rayon) | [`blake3`](https://crates.io/crates/blake3) | 256 | — | Multi-threaded single stream via `update_rayon` |
 | BLAKE2b512 / BLAKE2b256 / BLAKE2s256 | [`blake2`](https://crates.io/crates/blake2) | 512 / 256 / 256 | — | RFC 7693; WireGuard, Argon2 |
 | SHA-1 | [`sha1`](https://crates.io/crates/sha1) | 160 | SHA-NI, ARMv8 SHA1 | Broken — reference only |
-| SHA-224 / SHA-256 | [`sha2`](https://crates.io/crates/sha2) | 224 / 256 | SHA-NI, ARMv8 SHA2 | NIST FIPS 180-4 |
+| SHA-224 | [`sha2`](https://crates.io/crates/sha2) | 224 | SHA-NI, ARMv8 SHA2 | NIST FIPS 180-4 |
+| SHA-256 | [`ring`](https://crates.io/crates/ring) | 256 | SHA-NI, ARMv8 SHA2 | NIST FIPS 180-4; Bitcoin, TLS |
 | SHA-384 / SHA-512 / SHA-512/224 / SHA-512/256 | [`sha2`](https://crates.io/crates/sha2) | 384 / 512 / 224 / 256 | ARMv8.2 SHA512 | NIST FIPS 180-4 |
 | SHA3-224 / 256 / 384 / 512 | [`sha3`](https://crates.io/crates/sha3) | 224–512 | ARMv8.2 SHA3 | NIST FIPS 202 |
 | SHAKE128 / SHAKE256 | [`shake`](https://crates.io/crates/shake) | XOF (benched at 256 / 512) | ARMv8.2 SHA3 | NIST FIPS 202 |
@@ -47,7 +48,7 @@ Each cell is warmed up, auto-calibrated so a timed batch spans at least 0.5 ms, 
 
 | Algorithm | Crate | Output (bits) | HW extensions used when present | Notes |
 |---|---|---|---|---|
-| CRC32 | [`crc32fast`](https://crates.io/crates/crc32fast) | 32 | PCLMULQDQ/VPCLMULQDQ, ARMv8 CRC, PMULL | IEEE; zlib/gzip, PNG |
+| CRC32 | [`crc-fast`](https://crates.io/crates/crc-fast) | 32 | PCLMULQDQ/VPCLMULQDQ, ARMv8 CRC, PMULL, EOR3 | IEEE; zlib/gzip, PNG |
 | CRC32C | [`crc-fast`](https://crates.io/crates/crc-fast) | 32 | SSE4.2 CRC32, PCLMULQDQ/VPCLMULQDQ, ARMv8 CRC, PMULL, EOR3 | Castagnoli; iSCSI, Btrfs, LevelDB, gRPC |
 | CRC64 | [`crc-fast`](https://crates.io/crates/crc-fast) | 64 | PCLMULQDQ/VPCLMULQDQ, PMULL, EOR3 | CRC-64/XZ; xz |
 | XXH32 / XXH64 | [`xxhash-rust`](https://crates.io/crates/xxhash-rust) | 32 / 64 | — | |
@@ -57,7 +58,7 @@ Each cell is warmed up, auto-calibrated so a timed batch spans at least 0.5 ms, 
 | foldhash | [`foldhash`](https://crates.io/crates/foldhash) | 64 | — | `hashbrown` default since 0.15 |
 | rapidhash | [`rapidhash`](https://crates.io/crates/rapidhash) | 64 | — | v3; official wyhash successor |
 | gxhash | [`gxhash`](https://crates.io/crates/gxhash) | 64 | AES (compile-time, required) | Skipped on targets without AES + SSE2/NEON |
-| wyhash | [`wyhash`](https://crates.io/crates/wyhash) | 64 | — | final3 revision; Go runtime, Zig |
+| wyhash | [`wyhash-final4`](https://crates.io/crates/wyhash-final4) ⚠️ stale, low-adoption | 64 | — | final4 revision; Go runtime, Zig |
 | FxHash | [`rustc-hash`](https://crates.io/crates/rustc-hash) | 64 | — | `rustc` (rustc-hash v2 algorithm) |
 | FarmHash | [`farmhash`](https://crates.io/crates/farmhash) ⚠️ stale | 64 | — | Google; TensorFlow |
 | MurmurHash3 | [`fastmurmur3`](https://crates.io/crates/fastmurmur3) ⚠️ stale, low-adoption | 128 | — | x64_128; Cassandra, Elasticsearch |
@@ -69,19 +70,19 @@ Each cell is warmed up, auto-calibrated so a timed batch spans at least 0.5 ms, 
 
 ### Implementation choices
 
-Where several crates implement the same algorithm, we benchmarked them side by side and kept the fastest. When two were within about 5% of each other, we kept the better-maintained crate. Candidates had to produce bit-identical output before they were timed. The bake-off ran single-threaded at 64 B / 1 KiB / 1 MiB. Figures below are GB/s on an Apple M3 Pro (2026-12).
+Where several crates implement the same algorithm, we benchmarked them side by side and kept the fastest. When two were within about 5% of each other, we kept the better-maintained crate. Candidates had to produce bit-identical output before they were timed. The bake-off ran single-threaded at 64 B / 1 KiB / 1 MiB on two devices in 2026-12: an Apple M3 Pro, and a Snapdragon 8 Elite Gen 5 (SM8850) phone. Figures are GB/s at **1 MiB**, given as M3 Pro / SM8850.
 
-| Algorithm | Kept | Rejected (GB/s at 64 B / 1 KiB / 1 MiB) |
+| Algorithm | Kept | Rejected |
 |---|---|---|
-| SHA-1 | `sha1` 0.11: 1.10 / 2.22 / 2.54 | previous hand-rolled intrinsics 1.17 / 2.20 / 2.33 (now redundant: `sha1` 0.11 auto-detects SHA-NI / ARMv8 SHA1); `ring` 0.27 / 0.60 / 0.65 |
-| SHA-256 | `sha2` 0.11: 1.15 / 2.34 / 2.13 | `ring` 1.12 / 2.58 / 2.48 — close, but splitting the SHA-2 family across crates isn't worth it |
-| CRC32C | `crc-fast`: 19.98 / 54.85 / 98.67 | `crc32c` 9.49 / 18.84 / 25.15 |
-| CRC64 (XZ) | `crc-fast`: 7.42 / 48.30 / 59.89 | `crc64fast` 4.26 / 49.54 / 63.28 (stale since 2024) |
-| CRC32 | `crc32fast`: 25.19 / 62.85 / 79.95 | `crc-fast` 20.18 / 56.55 / 90.40 (mixed; kept the more widely used crate) |
-| XXH3 / XXH64 / XXH32 | `xxhash-rust` | `twox-hash` 2.x (mixed: faster ≥1 KiB, slower at 64 B) |
-| MurmurHash3 | `fastmurmur3`: 8.02 / 6.94 / 6.75 | `murmur3` 2.77 / 3.57 / 4.07 |
-| Adler32 | `simd-adler32`: 14.16 / 40.69 / 37.65 | `adler2` 4.13 / 5.62 / 6.40 (`adler` is deprecated) |
-| wyhash | `wyhash` (final3): 20.94 / 32.31 / 27.22 | `wyhash-final4` 22.73 / 33.68 / 29.78 (≈, ~700 downloads/90 days); the previously benchmarked `wyhash::wyhash` is the obsolete **v1** algorithm |
+| SHA-256 | `ring`: 2.48 / 1.46 | `sha2` 2.13 / 1.17 (`sha2` still provides SHA-224 and the SHA-512 family: `ring` lacks SHA-224, and the SHA-512 family was within noise) |
+| SHA-1 | `sha1` 0.11: 2.54 / 1.39 | previous hand-rolled intrinsics 2.33 / 1.30 (now redundant, since `sha1` 0.11 auto-detects SHA-NI / ARMv8 SHA1); `ring` 0.65 / 0.27 |
+| CRC32 | `crc-fast`: 90.4 / 24.0 | `crc32fast` 80.0 / 14.0 (~5–10% faster at ≤1 KiB, much slower in bulk) |
+| CRC32C | `crc-fast`: 98.7 / 24.0 | `crc32c` 25.2 / 6.4 |
+| CRC64 (XZ) | `crc-fast`: 59.9 / 20.1 | `crc64fast` 63.3 / 15.1 (stale since 2024) |
+| XXH3 / XXH64 / XXH32 | `xxhash-rust`: XXH3_64 34.8 / 11.3 | `twox-hash` 2.x 40.3 / 11.2 (mixed: faster on M3 in bulk, slower at 64 B and on SM8850) |
+| MurmurHash3 | `fastmurmur3`: 6.75 / 3.74 | `murmur3` 4.07 / 1.78 |
+| Adler32 | `simd-adler32`: 37.7 / 14.6 | `adler2` 6.40 / 2.97 (`adler` is deprecated) |
+| wyhash | `wyhash-final4`: 29.8 / 11.5 | `wyhash`'s final3 27.2 / 9.9. Note that `wyhash::wyhash`, which this benchmark previously measured, is the obsolete **v1** algorithm |
 | AHash, FarmHash, FxHash, foldhash, rapidhash, gxhash, HighwayHash | — | no credible alternative Rust implementation |
 
 **Crate flags** (snapshot 2026-12-11, from crates.io and GitHub):

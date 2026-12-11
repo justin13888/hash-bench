@@ -1,6 +1,6 @@
-//! CRC family — CRC32 (IEEE) via `crc32fast`; CRC32C (Castagnoli) and
-//! CRC-64/XZ via `crc-fast`. Both crates dispatch at runtime to carry-less
-//! multiply (PCLMULQDQ / VPCLMULQDQ / PMULL) and CRC instructions.
+//! CRC family — CRC32 (IEEE), CRC32C (Castagnoli) and CRC-64/XZ via
+//! `crc-fast`, which dispatches at runtime to carry-less multiply
+//! (PCLMULQDQ / VPCLMULQDQ / PMULL), CRC instructions, and EOR3.
 
 use super::cpu::{ARMV8_CRC, ARMV8_SHA3, PCLMULQDQ, PMULL, SSE42_CRC32, VPCLMULQDQ};
 
@@ -12,12 +12,12 @@ pub fn algorithms() -> Vec<Algorithm> {
     vec![
         Algorithm::new(
             "CRC32",
-            "crc32fast",
+            "crc-fast",
             OutputBits::Fixed(32),
             NC,
-            hash!(int | d | crc32fast::hash(d)),
+            hash!(int | d | checksum(CrcAlgorithm::Crc32IsoHdlc, d) as u32),
         )
-        .hw(&[PCLMULQDQ, VPCLMULQDQ, ARMV8_CRC, PMULL])
+        .hw(&[PCLMULQDQ, VPCLMULQDQ, ARMV8_CRC, PMULL, ARMV8_SHA3])
         .notes("IEEE polynomial; used by zlib/gzip, PNG, Ethernet"),
         Algorithm::new(
             "CRC32C",

@@ -1,5 +1,9 @@
-//! SHA-2 (NIST FIPS 180-4). `sha2` auto-detects x86 SHA-NI / ARMv8 SHA2 for
-//! the 32-bit-word variants and ARMv8.2 SHA512 for the 64-bit-word variants.
+//! SHA-2 (NIST FIPS 180-4).
+//!
+//! SHA-256 uses `ring` (15–25% faster than `sha2` at ≥1 KiB in our bake-off;
+//! both dispatch to x86 SHA-NI / ARMv8 SHA2). The rest use `sha2`: `ring` has
+//! no SHA-224, and for the SHA-512 family the two were within noise. `sha2`
+//! auto-detects SHA-NI / ARMv8 SHA2 (SHA-224) and ARMv8.2 SHA512.
 
 use super::cpu::{ARMV8_SHA2, ARMV8_SHA512, SHA_NI};
 use super::rc;
@@ -22,10 +26,10 @@ pub fn algorithms() -> Vec<Algorithm> {
         .notes("NIST FIPS 180-4"),
         Algorithm::new(
             "SHA-256",
-            "sha2",
+            "ring",
             OutputBits::Fixed(256),
             C,
-            hash!(bytes | d | rc::<sha2::Sha256>(d)),
+            hash!(bytes | d | ring::digest::digest(&ring::digest::SHA256, d)),
         )
         .hw(SHA256_HW)
         .notes("NIST FIPS 180-4; used by Bitcoin, TLS"),

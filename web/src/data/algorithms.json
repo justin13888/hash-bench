@@ -107,7 +107,7 @@
     },
     {
       "name": "SHA-256",
-      "crate": "sha2",
+      "crate": "ring",
       "output_bits": 256,
       "output_kind": "fixed",
       "category": "cryptographic",
@@ -562,7 +562,7 @@
     },
     {
       "name": "CRC32",
-      "crate": "crc32fast",
+      "crate": "crc-fast",
       "output_bits": 32,
       "output_kind": "fixed",
       "category": "non-cryptographic",
@@ -573,7 +573,8 @@
         "pclmulqdq",
         "vpclmulqdq",
         "armv8-crc",
-        "pmull"
+        "pmull",
+        "armv8-sha3"
       ],
       "requires": null,
       "crate_flags": [],
@@ -766,7 +767,7 @@
     },
     {
       "name": "wyhash",
-      "crate": "wyhash",
+      "crate": "wyhash-final4",
       "output_bits": 64,
       "output_kind": "fixed",
       "category": "non-cryptographic",
@@ -775,8 +776,11 @@
       "dos_resistant": false,
       "may_use_hw_features": [],
       "requires": null,
-      "crate_flags": [],
-      "notes": "final3 revision; basis of Go's runtime hash and Zig's std hash"
+      "crate_flags": [
+        "stale",
+        "low-adoption"
+      ],
+      "notes": "final4 revision; basis of Go's runtime hash and Zig's std hash"
     },
     {
       "name": "FxHash",

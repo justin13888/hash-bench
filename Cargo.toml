@@ -40,7 +40,6 @@ ascon-hash = { version = "0.4.0", optional = true }
 blake2 = { version = "0.11.0", optional = true }
 blake3 = { version = "1.8.9", features = ["rayon"], optional = true }
 crc-fast = { version = "1.10.0", optional = true }
-crc32fast = { version = "1.5.6", optional = true }
 farmhash = { version = "1.1.5", optional = true }
 fastmurmur3 = { version = "0.2.0", optional = true }
 fnv = { version = "1.0.7", optional = true }
@@ -50,6 +49,7 @@ k12 = { version = "0.5.1", optional = true }
 kupyna = { version = "0.1.0", optional = true }
 md-5 = { version = "0.11.0", optional = true }
 rapidhash = { version = "4.5.1", optional = true }
+ring = { version = "0.17.14", optional = true }
 ripemd = { version = "0.2.0", optional = true }
 rustc-hash = { version = "2.1.4", optional = true }
 sha1 = { version = "0.11.0", optional = true }
@@ -61,7 +61,7 @@ siphasher = { version = "1.0.5", optional = true }
 sm3 = { version = "0.5.0", optional = true }
 streebog = { version = "0.11.0", optional = true }
 whirlpool = { version = "0.11.0", optional = true }
-wyhash = { version = "0.6.0", optional = true }
+wyhash-final4 = { version = "0.2.2", optional = true }
 xxhash-rust = { version = "0.8.21", features = ["xxh32", "xxh64", "xxh3"], optional = true }
 
 # gxhash refuses to compile without AES + SSE2/NEON target features, so it is
@@ -115,7 +115,7 @@ cli = ["dep:clap"]
 blake3 = ["dep:blake3"]
 blake2 = ["dep:blake2", "dep:digest"]
 sha1 = ["dep:sha1", "dep:digest"]
-sha2 = ["dep:sha2", "dep:digest"]
+sha2 = ["dep:sha2", "dep:ring", "dep:digest"]
 sha3 = ["dep:sha3", "dep:shake", "dep:digest"]
 k12 = ["dep:k12", "dep:digest"]
 md5 = ["dep:md-5", "dep:digest"]
@@ -125,14 +125,14 @@ streebog = ["dep:streebog", "dep:digest"]
 kupyna = ["dep:kupyna", "dep:digest"]
 whirlpool = ["dep:whirlpool", "dep:digest"]
 ascon = ["dep:ascon-hash", "dep:digest"]
-crc = ["dep:crc32fast", "dep:crc-fast"]
+crc = ["dep:crc-fast"]
 xxhash = ["dep:xxhash-rust"]
 siphash = ["dep:siphasher"]
 ahash = ["dep:ahash"]
 foldhash = ["dep:foldhash"]
 rapidhash = ["dep:rapidhash"]
 gxhash = ["dep:gxhash"]
-wyhash = ["dep:wyhash"]
+wyhash = ["dep:wyhash-final4"]
 fxhash = ["dep:rustc-hash"]
 farmhash = ["dep:farmhash"]
 murmur3 = ["dep:fastmurmur3"]

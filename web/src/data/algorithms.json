@@ -1,9 +1,8 @@
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "algorithms": [
     {
       "name": "BLAKE3",
-      "variant": "sw",
       "crate": "blake3",
       "output_bits": 256,
       "output_kind": "fixed",
@@ -11,13 +10,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": "Single-stream; runtime SIMD dispatch (SSE2/SSE4.1/AVX2/AVX-512/NEON)"
     },
     {
       "name": "BLAKE3 (rayon)",
-      "variant": "sw",
       "crate": "blake3",
       "output_bits": 256,
       "output_kind": "fixed",
@@ -25,13 +24,13 @@
       "internally_parallel": true,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": "Multi-threaded single stream via update_rayon"
     },
     {
       "name": "BLAKE2b512",
-      "variant": "sw",
       "crate": "blake2",
       "output_bits": 512,
       "output_kind": "fixed",
@@ -39,13 +38,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": "RFC 7693; used by WireGuard, Argon2"
     },
     {
       "name": "BLAKE2b256",
-      "variant": "sw",
       "crate": "blake2",
       "output_bits": 256,
       "output_kind": "fixed",
@@ -53,13 +52,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": "RFC 7693"
     },
     {
       "name": "BLAKE2s256",
-      "variant": "sw",
       "crate": "blake2",
       "output_bits": 256,
       "output_kind": "fixed",
@@ -67,13 +66,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": "RFC 7693; used by WireGuard"
     },
     {
       "name": "SHA-1",
-      "variant": "sw",
       "crate": "sha1",
       "output_bits": 160,
       "output_kind": "fixed",
@@ -81,29 +80,16 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
-      "notes": "Broken — included for reference only; pure-Rust (force-soft)"
-    },
-    {
-      "name": "SHA-1",
-      "variant": "sha-ext",
-      "crate": "hash-bench",
-      "output_bits": 160,
-      "output_kind": "fixed",
-      "category": "cryptographic",
-      "internally_parallel": false,
-      "keyed": false,
-      "dos_resistant": false,
-      "hardware_required": true,
-      "hardware_features": [
-        "sha-ni"
+      "may_use_hw_features": [
+        "sha-ni",
+        "armv8-sha1"
       ],
-      "notes": "x86 SHA-NI / ARMv8 SHA1 via in-tree intrinsics"
+      "requires": null,
+      "crate_flags": [],
+      "notes": "Broken — included for reference only"
     },
     {
       "name": "SHA-224",
-      "variant": "sw",
       "crate": "sha2",
       "output_bits": 224,
       "output_kind": "fixed",
@@ -111,13 +97,16 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
-      "notes": "NIST FIPS 180-4; pure-Rust (force-soft)"
+      "may_use_hw_features": [
+        "sha-ni",
+        "armv8-sha2"
+      ],
+      "requires": null,
+      "crate_flags": [],
+      "notes": "NIST FIPS 180-4"
     },
     {
       "name": "SHA-256",
-      "variant": "sw",
       "crate": "sha2",
       "output_bits": 256,
       "output_kind": "fixed",
@@ -125,13 +114,16 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
-      "notes": "NIST FIPS 180-4; used by Bitcoin, TLS; pure-Rust (force-soft)"
+      "may_use_hw_features": [
+        "sha-ni",
+        "armv8-sha2"
+      ],
+      "requires": null,
+      "crate_flags": [],
+      "notes": "NIST FIPS 180-4; used by Bitcoin, TLS"
     },
     {
       "name": "SHA-384",
-      "variant": "sw",
       "crate": "sha2",
       "output_bits": 384,
       "output_kind": "fixed",
@@ -139,13 +131,15 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
-      "notes": "NIST FIPS 180-4; used by TLS; pure-Rust (force-soft)"
+      "may_use_hw_features": [
+        "armv8-sha512"
+      ],
+      "requires": null,
+      "crate_flags": [],
+      "notes": "NIST FIPS 180-4; used by TLS"
     },
     {
       "name": "SHA-512",
-      "variant": "sw",
       "crate": "sha2",
       "output_bits": 512,
       "output_kind": "fixed",
@@ -153,13 +147,15 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
-      "notes": "NIST FIPS 180-4; pure-Rust (force-soft)"
+      "may_use_hw_features": [
+        "armv8-sha512"
+      ],
+      "requires": null,
+      "crate_flags": [],
+      "notes": "NIST FIPS 180-4"
     },
     {
       "name": "SHA-512/224",
-      "variant": "sw",
       "crate": "sha2",
       "output_bits": 224,
       "output_kind": "fixed",
@@ -167,13 +163,15 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
-      "notes": "NIST FIPS 180-4; pure-Rust (force-soft)"
+      "may_use_hw_features": [
+        "armv8-sha512"
+      ],
+      "requires": null,
+      "crate_flags": [],
+      "notes": "NIST FIPS 180-4"
     },
     {
       "name": "SHA-512/256",
-      "variant": "sw",
       "crate": "sha2",
       "output_bits": 256,
       "output_kind": "fixed",
@@ -181,29 +179,15 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
-      "notes": "NIST FIPS 180-4; pure-Rust (force-soft)"
-    },
-    {
-      "name": "SHA-256",
-      "variant": "sha-ext",
-      "crate": "ring",
-      "output_bits": 256,
-      "output_kind": "fixed",
-      "category": "cryptographic",
-      "internally_parallel": false,
-      "keyed": false,
-      "dos_resistant": false,
-      "hardware_required": true,
-      "hardware_features": [
-        "sha-ni"
+      "may_use_hw_features": [
+        "armv8-sha512"
       ],
-      "notes": "x86 SHA-NI / ARMv8 SHA2 via `ring`"
+      "requires": null,
+      "crate_flags": [],
+      "notes": "NIST FIPS 180-4"
     },
     {
       "name": "SHA3-224",
-      "variant": "sw",
       "crate": "sha3",
       "output_bits": 224,
       "output_kind": "fixed",
@@ -211,13 +195,15 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [
+        "armv8-sha3"
+      ],
+      "requires": null,
+      "crate_flags": [],
       "notes": "NIST FIPS 202"
     },
     {
       "name": "SHA3-256",
-      "variant": "sw",
       "crate": "sha3",
       "output_bits": 256,
       "output_kind": "fixed",
@@ -225,13 +211,15 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [
+        "armv8-sha3"
+      ],
+      "requires": null,
+      "crate_flags": [],
       "notes": "NIST FIPS 202"
     },
     {
       "name": "SHA3-384",
-      "variant": "sw",
       "crate": "sha3",
       "output_bits": 384,
       "output_kind": "fixed",
@@ -239,13 +227,15 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [
+        "armv8-sha3"
+      ],
+      "requires": null,
+      "crate_flags": [],
       "notes": "NIST FIPS 202"
     },
     {
       "name": "SHA3-512",
-      "variant": "sw",
       "crate": "sha3",
       "output_bits": 512,
       "output_kind": "fixed",
@@ -253,41 +243,47 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [
+        "armv8-sha3"
+      ],
+      "requires": null,
+      "crate_flags": [],
       "notes": "NIST FIPS 202"
     },
     {
       "name": "SHAKE128",
-      "variant": "sw",
-      "crate": "sha3",
+      "crate": "shake",
       "output_bits": 256,
       "output_kind": "xof",
       "category": "cryptographic",
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [
+        "armv8-sha3"
+      ],
+      "requires": null,
+      "crate_flags": [],
       "notes": "NIST FIPS 202; benchmarked at 256-bit output"
     },
     {
       "name": "SHAKE256",
-      "variant": "sw",
-      "crate": "sha3",
+      "crate": "shake",
       "output_bits": 512,
       "output_kind": "xof",
       "category": "cryptographic",
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [
+        "armv8-sha3"
+      ],
+      "requires": null,
+      "crate_flags": [],
       "notes": "NIST FIPS 202; benchmarked at 512-bit output"
     },
     {
       "name": "Keccak-224",
-      "variant": "sw",
       "crate": "sha3",
       "output_bits": 224,
       "output_kind": "fixed",
@@ -295,13 +291,15 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [
+        "armv8-sha3"
+      ],
+      "requires": null,
+      "crate_flags": [],
       "notes": "Pre-NIST Keccak"
     },
     {
       "name": "Keccak-256",
-      "variant": "sw",
       "crate": "sha3",
       "output_bits": 256,
       "output_kind": "fixed",
@@ -309,13 +307,15 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [
+        "armv8-sha3"
+      ],
+      "requires": null,
+      "crate_flags": [],
       "notes": "Pre-NIST Keccak; used by Ethereum"
     },
     {
       "name": "Keccak-384",
-      "variant": "sw",
       "crate": "sha3",
       "output_bits": 384,
       "output_kind": "fixed",
@@ -323,13 +323,15 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [
+        "armv8-sha3"
+      ],
+      "requires": null,
+      "crate_flags": [],
       "notes": "Pre-NIST Keccak"
     },
     {
       "name": "Keccak-512",
-      "variant": "sw",
       "crate": "sha3",
       "output_bits": 512,
       "output_kind": "fixed",
@@ -337,13 +339,31 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [
+        "armv8-sha3"
+      ],
+      "requires": null,
+      "crate_flags": [],
       "notes": "Pre-NIST Keccak"
     },
     {
+      "name": "KangarooTwelve",
+      "crate": "k12",
+      "output_bits": 256,
+      "output_kind": "xof",
+      "category": "cryptographic",
+      "internally_parallel": false,
+      "keyed": false,
+      "dos_resistant": false,
+      "may_use_hw_features": [
+        "armv8-sha3"
+      ],
+      "requires": null,
+      "crate_flags": [],
+      "notes": "RFC 9861 KT128; benchmarked at 256-bit output"
+    },
+    {
       "name": "MD5",
-      "variant": "sw",
       "crate": "md-5",
       "output_bits": 128,
       "output_kind": "fixed",
@@ -351,13 +371,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": "Broken — included for reference only"
     },
     {
       "name": "RIPEMD-128",
-      "variant": "sw",
       "crate": "ripemd",
       "output_bits": 128,
       "output_kind": "fixed",
@@ -365,13 +385,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": "ISO/IEC 10118-3"
     },
     {
       "name": "RIPEMD-160",
-      "variant": "sw",
       "crate": "ripemd",
       "output_bits": 160,
       "output_kind": "fixed",
@@ -379,13 +399,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": "ISO/IEC 10118-3; used by Bitcoin"
     },
     {
       "name": "RIPEMD-256",
-      "variant": "sw",
       "crate": "ripemd",
       "output_bits": 256,
       "output_kind": "fixed",
@@ -393,13 +413,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": "ISO/IEC 10118-3"
     },
     {
       "name": "RIPEMD-320",
-      "variant": "sw",
       "crate": "ripemd",
       "output_bits": 320,
       "output_kind": "fixed",
@@ -407,13 +427,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": "ISO/IEC 10118-3"
     },
     {
       "name": "SM3",
-      "variant": "sw",
       "crate": "sm3",
       "output_bits": 256,
       "output_kind": "fixed",
@@ -421,13 +441,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": "Chinese national standard (GB/T 32905-2016)"
     },
     {
       "name": "Streebog-256",
-      "variant": "sw",
       "crate": "streebog",
       "output_bits": 256,
       "output_kind": "fixed",
@@ -435,13 +455,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": "Russian standard (GOST R 34.11-2012)"
     },
     {
       "name": "Streebog-512",
-      "variant": "sw",
       "crate": "streebog",
       "output_bits": 512,
       "output_kind": "fixed",
@@ -449,13 +469,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": "Russian standard (GOST R 34.11-2012)"
     },
     {
       "name": "Kupyna-224",
-      "variant": "sw",
       "crate": "kupyna",
       "output_bits": 224,
       "output_kind": "fixed",
@@ -463,13 +483,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": "Ukrainian national standard (DSTU 7564:2014)"
     },
     {
       "name": "Kupyna-256",
-      "variant": "sw",
       "crate": "kupyna",
       "output_bits": 256,
       "output_kind": "fixed",
@@ -477,13 +497,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": "Ukrainian national standard (DSTU 7564:2014)"
     },
     {
       "name": "Kupyna-384",
-      "variant": "sw",
       "crate": "kupyna",
       "output_bits": 384,
       "output_kind": "fixed",
@@ -491,13 +511,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": "Ukrainian national standard (DSTU 7564:2014)"
     },
     {
       "name": "Kupyna-512",
-      "variant": "sw",
       "crate": "kupyna",
       "output_bits": 512,
       "output_kind": "fixed",
@@ -505,13 +525,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": "Ukrainian national standard (DSTU 7564:2014)"
     },
     {
       "name": "Whirlpool",
-      "variant": "sw",
       "crate": "whirlpool",
       "output_bits": 512,
       "output_kind": "fixed",
@@ -519,13 +539,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": "ISO/IEC 10118-3; used by VeraCrypt"
     },
     {
       "name": "Ascon-Hash256",
-      "variant": "sw",
       "crate": "ascon-hash",
       "output_bits": 256,
       "output_kind": "fixed",
@@ -533,55 +553,15 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [
+        "low-adoption"
+      ],
       "notes": "NIST SP 800-232 lightweight standard"
     },
     {
       "name": "CRC32",
-      "variant": "sw",
-      "crate": "crc",
-      "output_bits": 32,
-      "output_kind": "fixed",
-      "category": "non-cryptographic",
-      "internally_parallel": false,
-      "keyed": false,
-      "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
-      "notes": "IEEE polynomial; table-based pure-Rust"
-    },
-    {
-      "name": "CRC32C",
-      "variant": "sw",
-      "crate": "crc",
-      "output_bits": 32,
-      "output_kind": "fixed",
-      "category": "non-cryptographic",
-      "internally_parallel": false,
-      "keyed": false,
-      "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
-      "notes": "Castagnoli polynomial; table-based pure-Rust"
-    },
-    {
-      "name": "CRC64",
-      "variant": "sw",
-      "crate": "crc",
-      "output_bits": 64,
-      "output_kind": "fixed",
-      "category": "non-cryptographic",
-      "internally_parallel": false,
-      "keyed": false,
-      "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
-      "notes": "CRC-64/XZ (ECMA-182 polynomial, reflected); table-based pure-Rust"
-    },
-    {
-      "name": "CRC32",
-      "variant": "clmul",
       "crate": "crc32fast",
       "output_bits": 32,
       "output_kind": "fixed",
@@ -589,47 +569,58 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": true,
-      "hardware_features": [
-        "pclmulqdq"
+      "may_use_hw_features": [
+        "pclmulqdq",
+        "vpclmulqdq",
+        "armv8-crc",
+        "pmull"
       ],
-      "notes": "IEEE polynomial; x86 PCLMULQDQ / ARMv8 `crc32` via `crc32fast`"
+      "requires": null,
+      "crate_flags": [],
+      "notes": "IEEE polynomial; used by zlib/gzip, PNG, Ethernet"
     },
     {
       "name": "CRC32C",
-      "variant": "crc-ext",
-      "crate": "crc32c",
+      "crate": "crc-fast",
       "output_bits": 32,
       "output_kind": "fixed",
       "category": "non-cryptographic",
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": true,
-      "hardware_features": [
-        "sse4.2-crc32"
+      "may_use_hw_features": [
+        "sse4.2-crc32",
+        "pclmulqdq",
+        "vpclmulqdq",
+        "armv8-crc",
+        "pmull",
+        "armv8-sha3"
       ],
-      "notes": "Castagnoli polynomial; x86 SSE4.2 `crc32` / ARMv8 `crc32c` via `crc32c`"
+      "requires": null,
+      "crate_flags": [],
+      "notes": "Castagnoli polynomial; used by iSCSI, Btrfs, LevelDB, gRPC"
     },
     {
       "name": "CRC64",
-      "variant": "clmul",
-      "crate": "crc64fast",
+      "crate": "crc-fast",
       "output_bits": 64,
       "output_kind": "fixed",
       "category": "non-cryptographic",
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": true,
-      "hardware_features": [
-        "pclmulqdq"
+      "may_use_hw_features": [
+        "pclmulqdq",
+        "vpclmulqdq",
+        "pmull",
+        "armv8-sha3"
       ],
-      "notes": "CRC-64/XZ (ECMA-182 polynomial, reflected); x86 PCLMULQDQ / ARMv8 PMULL via `crc64fast`"
+      "requires": null,
+      "crate_flags": [],
+      "notes": "CRC-64/XZ (ECMA-182 polynomial, reflected); used by xz"
     },
     {
       "name": "XXH32",
-      "variant": "sw",
       "crate": "xxhash-rust",
       "output_bits": 32,
       "output_kind": "fixed",
@@ -637,13 +628,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": ""
     },
     {
       "name": "XXH64",
-      "variant": "sw",
       "crate": "xxhash-rust",
       "output_bits": 64,
       "output_kind": "fixed",
@@ -651,13 +642,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": ""
     },
     {
       "name": "XXH3_64",
-      "variant": "sw",
       "crate": "xxhash-rust",
       "output_bits": 64,
       "output_kind": "fixed",
@@ -665,13 +656,13 @@
       "internally_parallel": false,
       "keyed": true,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
-      "notes": "Used by Linux kernel, rsync; supports a secret/seed but not adversarially hardened"
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
+      "notes": "Used by Linux kernel, rsync"
     },
     {
       "name": "XXH3_128",
-      "variant": "sw",
       "crate": "xxhash-rust",
       "output_bits": 128,
       "output_kind": "fixed",
@@ -679,13 +670,13 @@
       "internally_parallel": false,
       "keyed": true,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
-      "notes": "Supports a secret/seed but not adversarially hardened"
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
+      "notes": ""
     },
     {
       "name": "SipHash-1-3",
-      "variant": "sw",
       "crate": "siphasher",
       "output_bits": 64,
       "output_kind": "fixed",
@@ -693,13 +684,13 @@
       "internally_parallel": false,
       "keyed": true,
       "dos_resistant": true,
-      "hardware_required": false,
-      "hardware_features": [],
-      "notes": "Used by Python's dict default hasher"
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
+      "notes": "Used by Python's `dict` default hasher"
     },
     {
       "name": "SipHash-2-4",
-      "variant": "sw",
       "crate": "siphasher",
       "output_bits": 64,
       "output_kind": "fixed",
@@ -707,13 +698,13 @@
       "internally_parallel": false,
       "keyed": true,
       "dos_resistant": true,
-      "hardware_required": false,
-      "hardware_features": [],
-      "notes": "Rust HashMap default (via DefaultHasher)"
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
+      "notes": "Rust `HashMap` default (via `DefaultHasher`)"
     },
     {
       "name": "AHash",
-      "variant": "aes-ext",
       "crate": "ahash",
       "output_bits": 64,
       "output_kind": "fixed",
@@ -721,15 +712,60 @@
       "internally_parallel": false,
       "keyed": true,
       "dos_resistant": true,
-      "hardware_required": true,
-      "hardware_features": [
+      "may_use_hw_features": [
         "aes-ni"
       ],
-      "notes": "Rust hashbrown default; AES-NI / ARMv8 AES when target_feature=\"aes\""
+      "requires": null,
+      "crate_flags": [],
+      "notes": "AES rounds on x86 built with target_feature=\"aes\"; portable fallback elsewhere (incl. all aarch64 on stable Rust)"
+    },
+    {
+      "name": "foldhash",
+      "crate": "foldhash",
+      "output_bits": 64,
+      "output_kind": "fixed",
+      "category": "non-cryptographic",
+      "internally_parallel": false,
+      "keyed": true,
+      "dos_resistant": false,
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
+      "notes": "`hashbrown` default since 0.15; `fast` variant, \"minimally DoS-resistant\""
+    },
+    {
+      "name": "rapidhash",
+      "crate": "rapidhash",
+      "output_bits": 64,
+      "output_kind": "fixed",
+      "category": "non-cryptographic",
+      "internally_parallel": false,
+      "keyed": true,
+      "dos_resistant": false,
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
+      "notes": "v3; official wyhash successor, portable"
+    },
+    {
+      "name": "gxhash",
+      "crate": "gxhash",
+      "output_bits": 64,
+      "output_kind": "fixed",
+      "category": "non-cryptographic",
+      "internally_parallel": false,
+      "keyed": true,
+      "dos_resistant": false,
+      "may_use_hw_features": [
+        "aes-ni",
+        "armv8-aes"
+      ],
+      "requires": "target features `aes` + `sse2` (x86) or `aes` + `neon` (aarch64)",
+      "crate_flags": [],
+      "notes": "AES-round based; compile-time hardware requirement"
     },
     {
       "name": "wyhash",
-      "variant": "sw",
       "crate": "wyhash",
       "output_bits": 64,
       "output_kind": "fixed",
@@ -737,13 +773,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
-      "notes": "Used by Go runtime (maphash), Zig"
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
+      "notes": "final3 revision; basis of Go's runtime hash and Zig's std hash"
     },
     {
       "name": "FxHash",
-      "variant": "sw",
       "crate": "rustc-hash",
       "output_bits": 64,
       "output_kind": "fixed",
@@ -751,13 +787,13 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
-      "notes": "Used internally by rustc"
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
+      "notes": "Used internally by `rustc` (rustc-hash v2 algorithm)"
     },
     {
       "name": "FarmHash",
-      "variant": "sw",
       "crate": "farmhash",
       "output_bits": 64,
       "output_kind": "fixed",
@@ -765,27 +801,32 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
-      "notes": "Used by Google internally, TensorFlow"
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [
+        "stale"
+      ],
+      "notes": "Google; used by TensorFlow"
     },
     {
       "name": "MurmurHash3",
-      "variant": "sw",
-      "crate": "murmur3",
+      "crate": "fastmurmur3",
       "output_bits": 128,
       "output_kind": "fixed",
       "category": "non-cryptographic",
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [
+        "stale",
+        "low-adoption"
+      ],
       "notes": "x64 128-bit variant; used by Cassandra, Elasticsearch"
     },
     {
       "name": "HighwayHash-64",
-      "variant": "sw",
       "crate": "highway",
       "output_bits": 64,
       "output_kind": "fixed",
@@ -793,13 +834,13 @@
       "internally_parallel": false,
       "keyed": true,
       "dos_resistant": true,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": "Google; SipHash alternative"
     },
     {
       "name": "HighwayHash-128",
-      "variant": "sw",
       "crate": "highway",
       "output_bits": 128,
       "output_kind": "fixed",
@@ -807,13 +848,13 @@
       "internally_parallel": false,
       "keyed": true,
       "dos_resistant": true,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": ""
     },
     {
       "name": "HighwayHash-256",
-      "variant": "sw",
       "crate": "highway",
       "output_bits": 256,
       "output_kind": "fixed",
@@ -821,13 +862,13 @@
       "internally_parallel": false,
       "keyed": true,
       "dos_resistant": true,
-      "hardware_required": false,
-      "hardware_features": [],
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
       "notes": ""
     },
     {
       "name": "FNV-1a",
-      "variant": "sw",
       "crate": "fnv",
       "output_bits": 64,
       "output_kind": "fixed",
@@ -835,23 +876,26 @@
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
-      "notes": "Go hash/fnv standard library"
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [
+        "stale"
+      ],
+      "notes": "Go `hash/fnv` standard library; crate is feature-complete"
     },
     {
       "name": "Adler32",
-      "variant": "sw",
-      "crate": "adler",
+      "crate": "simd-adler32",
       "output_bits": 32,
       "output_kind": "fixed",
       "category": "non-cryptographic",
       "internally_parallel": false,
       "keyed": false,
       "dos_resistant": false,
-      "hardware_required": false,
-      "hardware_features": [],
-      "notes": "Checksum used by zlib/gzip — included for reference"
+      "may_use_hw_features": [],
+      "requires": null,
+      "crate_flags": [],
+      "notes": "Checksum used by zlib — included for reference"
     }
   ]
 }

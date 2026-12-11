@@ -4,33 +4,30 @@
 //! feature, carrying its metadata. [`registry`] assembles whichever families are
 //! enabled into a single list. The [`bench`] engine measures them and emits a
 //! versioned, schema-validated JSON report; [`metadata`] emits the algorithm
-//! catalogue consumed by the web dashboard.
+//! catalogue consumed by the web dashboard. [`provenance`] records exactly
+//! which commit, toolchain, target, and crate versions produced a report.
 //!
 //! The crate is a plain library — the benchmark runs from a normal binary, so it
 //! can be cross-compiled and executed on targets without a Rust toolchain.
 
 pub mod algorithms;
 pub mod bench;
+#[cfg(feature = "cli")]
+pub mod cli;
 pub mod metadata;
+pub mod platform;
+pub mod provenance;
 pub mod registry;
 pub mod verify;
 
 pub use registry::{Algorithm, Category, OutputBits, Runner};
 
-/// All algorithms enabled by the current feature set **and supported on the
-/// current host**, in stable display order (cryptographic families first, then
-/// non-cryptographic). HW variants whose CPU instructions are unavailable at
-/// runtime are filtered out so labels like `[sha-ext]` always reflect what
-/// actually ran.
+/// The full algorithm catalogue for the enabled feature set, in stable
+/// display order (cryptographic families first, then non-cryptographic).
+///
+/// The catalogue is target-independent: entries whose crate could not be
+/// compiled for this target are still listed, with `runner == None`.
 pub fn registry() -> Vec<Algorithm> {
-    registry_with_skipped().0
-}
-
-/// Same as [`registry`] but also returns the entries that were filtered out
-/// because their `available()` predicate returned false. The benchmark engine
-/// uses this to report skipped hardware variants to stdout and to the results
-/// JSON, so a missing `[sha-ext]` row is distinguishable from "never compiled".
-pub fn registry_with_skipped() -> (Vec<Algorithm>, Vec<Algorithm>) {
     // `mut` is unused when the crate is built with no algorithm families enabled.
     #[allow(unused_mut)]
     let mut algs: Vec<Algorithm> = Vec::new();
@@ -46,6 +43,8 @@ pub fn registry_with_skipped() -> (Vec<Algorithm>, Vec<Algorithm>) {
     algs.extend(algorithms::sha2::algorithms());
     #[cfg(feature = "sha3")]
     algs.extend(algorithms::sha3::algorithms());
+    #[cfg(feature = "k12")]
+    algs.extend(algorithms::k12::algorithms());
     #[cfg(feature = "md5")]
     algs.extend(algorithms::md5::algorithms());
     #[cfg(feature = "ripemd")]
@@ -62,7 +61,7 @@ pub fn registry_with_skipped() -> (Vec<Algorithm>, Vec<Algorithm>) {
     algs.extend(algorithms::ascon::algorithms());
 
     // ── Non-cryptographic ───────────────────────────────────────────────────
-    #[cfg(any(feature = "crc", feature = "crc-sw"))]
+    #[cfg(feature = "crc")]
     algs.extend(algorithms::crc::algorithms());
     #[cfg(feature = "xxhash")]
     algs.extend(algorithms::xxhash::algorithms());
@@ -70,6 +69,12 @@ pub fn registry_with_skipped() -> (Vec<Algorithm>, Vec<Algorithm>) {
     algs.extend(algorithms::siphash::algorithms());
     #[cfg(feature = "ahash")]
     algs.extend(algorithms::ahash::algorithms());
+    #[cfg(feature = "foldhash")]
+    algs.extend(algorithms::foldhash::algorithms());
+    #[cfg(feature = "rapidhash")]
+    algs.extend(algorithms::rapidhash::algorithms());
+    #[cfg(feature = "gxhash")]
+    algs.extend(algorithms::gxhash::algorithms());
     #[cfg(feature = "wyhash")]
     algs.extend(algorithms::wyhash::algorithms());
     #[cfg(feature = "fxhash")]
@@ -85,14 +90,5 @@ pub fn registry_with_skipped() -> (Vec<Algorithm>, Vec<Algorithm>) {
     #[cfg(feature = "adler")]
     algs.extend(algorithms::adler::algorithms());
 
-    let mut kept = Vec::with_capacity(algs.len());
-    let mut skipped = Vec::new();
-    for a in algs {
-        if (a.available)() {
-            kept.push(a);
-        } else {
-            skipped.push(a);
-        }
-    }
-    (kept, skipped)
+    algs
 }

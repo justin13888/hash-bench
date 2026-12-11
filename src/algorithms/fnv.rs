@@ -1,29 +1,18 @@
-//! FNV-1a.
+//! FNV-1a (64-bit).
 
-use crate::registry::{always_available, Algorithm, Category, OutputBits, Runner};
-use std::hash::Hasher;
-use std::hint::black_box;
-
-/// Hash data using FNV-1a.
-fn fnv1a(data: &[u8]) {
-    let mut hasher = fnv::FnvHasher::default();
-    hasher.write(data);
-    black_box(hasher.finish());
-}
+use super::std_hasher;
+use crate::registry::{Algorithm, Category, CrateFlag, OutputBits};
 
 pub fn algorithms() -> Vec<Algorithm> {
-    vec![Algorithm {
-        name: "FNV-1a",
-        variant: "sw",
-        crate_name: "fnv",
-        output: OutputBits::Fixed(64),
-        category: Category::NonCryptographic,
-        notes: "Go hash/fnv standard library",
-        runner: Runner::SingleStream(fnv1a),
-        available: always_available,
-        keyed: false,
-        dos_resistant: false,
-        hardware_required: false,
-        hardware_features: &[],
-    }]
+    vec![
+        Algorithm::new(
+            "FNV-1a",
+            "fnv",
+            OutputBits::Fixed(64),
+            Category::NonCryptographic,
+            hash!(int | d | std_hasher(fnv::FnvHasher::default(), d)),
+        )
+        .flags(&[CrateFlag::Stale])
+        .notes("Go `hash/fnv` standard library; crate is feature-complete"),
+    ]
 }

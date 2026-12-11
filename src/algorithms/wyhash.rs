@@ -1,26 +1,21 @@
-//! wyhash.
+//! wyhash — the "final3" revision (the `wyhash` crate also ships the
+//! obsolete v1 algorithm, which earlier versions of this benchmark measured).
 
-use crate::registry::{always_available, Algorithm, Category, OutputBits, Runner};
-use std::hint::black_box;
+use crate::registry::{Algorithm, Category, OutputBits};
+use std::sync::LazyLock;
 
-/// Hash data using wyhash.
-fn wyhash(data: &[u8]) {
-    black_box(wyhash::wyhash(data, 0));
-}
+/// Default secret for seed 0, derived once (deriving it is expensive).
+static SECRET: LazyLock<[u64; 4]> = LazyLock::new(|| wyhash::final3::make_secret(0));
 
 pub fn algorithms() -> Vec<Algorithm> {
-    vec![Algorithm {
-        name: "wyhash",
-        variant: "sw",
-        crate_name: "wyhash",
-        output: OutputBits::Fixed(64),
-        category: Category::NonCryptographic,
-        notes: "Used by Go runtime (maphash), Zig",
-        runner: Runner::SingleStream(wyhash),
-        available: always_available,
-        keyed: false,
-        dos_resistant: false,
-        hardware_required: false,
-        hardware_features: &[],
-    }]
+    vec![
+        Algorithm::new(
+            "wyhash",
+            "wyhash",
+            OutputBits::Fixed(64),
+            Category::NonCryptographic,
+            hash!(int | d | wyhash::final3::wyhash(d, 0, *SECRET)),
+        )
+        .notes("final3 revision; basis of Go's runtime hash and Zig's std hash"),
+    ]
 }

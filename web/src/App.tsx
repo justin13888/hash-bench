@@ -1,13 +1,45 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import BenchmarkChart from "./components/BenchmarkChart";
+import CompareChart from "./components/CompareChart";
 import Controls from "./components/Controls";
 import DataTable from "./components/DataTable";
-import HwVsSwChart from "./components/HwVsSwChart";
+import ProvenancePanel from "./components/ProvenancePanel";
 import ThreadScalingChart from "./components/ThreadScalingChart";
 import WinnersHeatmap from "./components/WinnersHeatmap";
 import WinnersSummary from "./components/WinnersSummary";
 import { applyFilters } from "./lib/filter";
-import type { BenchmarkResult, FilterState, ReportData } from "./types";
+import type {
+	BenchmarkResult,
+	FilterState,
+	PlatformInfo,
+	ReportData,
+} from "./types";
+
+/**
+ * Keep the thread-count and size selections valid for `platform`: retain the
+ * current choice if that device measured it, otherwise fall back to its
+ * smallest thread count / largest size.
+ */
+function snapToPlatform(
+	filters: FilterState,
+	platform: PlatformInfo,
+): FilterState {
+	const threads = platform.thread_counts.includes(filters.threadCount)
+		? filters.threadCount
+		: (platform.thread_counts[0] ?? 1);
+	const size = platform.sizes.includes(filters.size)
+		? filters.size
+		: (platform.sizes[platform.sizes.length - 1] ?? "");
+	return { ...filters, platform: platform.id, threadCount: threads, size };
+}
+
+/** Sizes measured by any of `platforms`, ordered by byte count. */
+function sizesOf(platforms: PlatformInfo[], data: ReportData): string[] {
+	const wanted = new Set(platforms.flatMap((p) => p.sizes));
+	const order = new Map<string, number>();
+	for (const b of data.benchmarks) order.set(b.size, b.size_bytes);
+	return [...wanted].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+}
 
 export default function App() {
 	const [data, setData] = useState<ReportData | null>(null);
@@ -21,46 +53,50 @@ export default function App() {
 				return r.json();
 			})
 			.then((d: ReportData) => {
+				const first = d.platforms[0];
+				if (!first) throw new Error("No devices in benchmark data");
 				setData(d);
-				const allThreads = [
-					...new Set(d.benchmarks.map((b) => b.threads)),
-				].sort((a, b) => a - b);
-				const sizeOrder = new Map<string, number>();
-				for (const b of d.benchmarks) sizeOrder.set(b.size, b.size_bytes);
-				const allSizes = [...new Set(d.benchmarks.map((b) => b.size))].sort(
-					(a, b) => (sizeOrder.get(a) ?? 0) - (sizeOrder.get(b) ?? 0),
+				setFilters(
+					snapToPlatform(
+						{
+							platform: first.id,
+							threadCount: first.thread_counts[0] ?? 1,
+							size: "",
+							category: "all",
+							metric: "throughput",
+							logScale: true,
+							hwAcceleration: "all",
+							outputBits: new Set(),
+							outputKind: "all",
+							internallyParallel: "all",
+							keyedOnly: false,
+							dosResistantOnly: false,
+							ciTieGrouping: true,
+							view: "bar",
+							comparePlatforms: new Set(
+								d.platforms.slice(0, 2).map((p) => p.id),
+							),
+							compareThreads: "single",
+						},
+						first,
+					),
 				);
-
-				setFilters({
-					selectedPlatforms: new Set(d.platforms.map((p) => p.id)),
-					threadCount: allThreads[0] ?? 1,
-					size: allSizes[allSizes.length - 1] ?? "",
-					category: "all",
-					metric: "throughput",
-					logScale: true,
-					variants: new Set(),
-					hwAcceleration: "all",
-					outputBits: new Set(),
-					outputKind: "all",
-					internallyParallel: "all",
-					keyedOnly: false,
-					dosResistantOnly: false,
-					ciTieGrouping: true,
-					view: "bar",
-				});
 			})
 			.catch((e) => setError(e.message));
 	}, []);
 
+	const platforms = useMemo(
+		() => new Map((data?.platforms ?? []).map((p) => [p.id, p])),
+		[data],
+	);
+
+	const platform = filters ? platforms.get(filters.platform) : undefined;
+
+	/** Rows for the selected device at the selected (threads, size). */
 	const filtered = useMemo<BenchmarkResult[]>(() => {
 		if (!data || !filters) return [];
-		return applyFilters(data.benchmarks, data.algorithms, filters);
-	}, [data, filters]);
-
-	const availableVariants = useMemo(() => {
-		if (!data) return [] as string[];
-		return [...new Set(data.benchmarks.map((b) => b.variant))].sort();
-	}, [data]);
+		return applyFilters(data.benchmarks, data.algorithms, platforms, filters);
+	}, [data, platforms, filters]);
 
 	const availableOutputBits = useMemo(() => {
 		if (!data) return [] as number[];
@@ -69,17 +105,31 @@ export default function App() {
 		].sort((a, b) => a - b);
 	}, [data]);
 
-	const platformMap = useMemo(() => {
-		if (!data) return new Map<string, string>();
-		return new Map(data.platforms.map((p) => [p.id, p.display_name]));
-	}, [data]);
-
 	const updateFilter = useCallback(
 		<K extends keyof FilterState>(key: K, value: FilterState[K]) => {
 			setFilters((prev) => (prev ? { ...prev, [key]: value } : prev));
 		},
 		[],
 	);
+
+	const selectPlatform = useCallback(
+		(id: string) => {
+			const p = platforms.get(id);
+			if (!p) return;
+			setFilters((prev) => (prev ? snapToPlatform(prev, p) : prev));
+		},
+		[platforms],
+	);
+
+	const toggleComparePlatform = useCallback((id: string) => {
+		setFilters((prev) => {
+			if (!prev) return prev;
+			const next = new Set(prev.comparePlatforms);
+			if (next.has(id)) next.delete(id);
+			else next.add(id);
+			return { ...prev, comparePlatforms: next };
+		});
+	}, []);
 
 	if (error) {
 		return (
@@ -95,7 +145,7 @@ export default function App() {
 		);
 	}
 
-	if (!data || !filters) {
+	if (!data || !filters || !platform) {
 		return (
 			<div className="flex min-h-screen items-center justify-center bg-gray-950 text-white">
 				<p className="text-gray-400">Loading benchmark data...</p>
@@ -103,14 +153,13 @@ export default function App() {
 		);
 	}
 
-	const allThreads = [...new Set(data.benchmarks.map((b) => b.threads))].sort(
-		(a, b) => a - b,
-	);
-	const sizeOrder = new Map<string, number>();
-	for (const b of data.benchmarks) sizeOrder.set(b.size, b.size_bytes);
-	const allSizes = [...new Set(data.benchmarks.map((b) => b.size))].sort(
-		(a, b) => (sizeOrder.get(a) ?? 0) - (sizeOrder.get(b) ?? 0),
-	);
+	const comparing = filters.view === "compare";
+	const sizes = comparing
+		? sizesOf(
+				data.platforms.filter((p) => filters.comparePlatforms.has(p.id)),
+				data,
+			)
+		: platform.sizes;
 
 	return (
 		<div className="min-h-screen bg-white text-gray-900 dark:bg-gray-950 dark:text-gray-100">
@@ -125,28 +174,21 @@ export default function App() {
 				<Controls
 					platforms={data.platforms}
 					filters={filters}
-					allThreadCounts={allThreads}
-					allSizes={allSizes}
-					allVariants={availableVariants}
+					threadCounts={platform.thread_counts}
+					sizes={sizes}
 					allOutputBits={availableOutputBits}
 					onFilterChange={updateFilter}
-					onPlatformToggle={(id) => {
-						const next = new Set(filters.selectedPlatforms);
-						if (next.has(id)) {
-							next.delete(id);
-							if (next.size === 0) next.add(id); // Keep at least one
-						} else {
-							next.add(id);
-						}
-						updateFilter("selectedPlatforms", next);
-					}}
+					onPlatformSelect={selectPlatform}
+					onComparePlatformToggle={toggleComparePlatform}
 				/>
+
+				{!comparing && <ProvenancePanel platform={platform} />}
 
 				{filters.view === "bar" && (
 					<BenchmarkChart
 						benchmarks={filtered}
 						algorithms={data.algorithms}
-						platformMap={platformMap}
+						platform={platform}
 						filters={filters}
 					/>
 				)}
@@ -154,6 +196,7 @@ export default function App() {
 					<WinnersHeatmap
 						benchmarks={data.benchmarks}
 						algorithms={data.algorithms}
+						platforms={platforms}
 						filters={filters}
 					/>
 				)}
@@ -161,13 +204,7 @@ export default function App() {
 					<ThreadScalingChart
 						benchmarks={data.benchmarks}
 						algorithms={data.algorithms}
-						filters={filters}
-					/>
-				)}
-				{filters.view === "hw-vs-sw" && (
-					<HwVsSwChart
-						benchmarks={data.benchmarks}
-						algorithms={data.algorithms}
+						platforms={platforms}
 						filters={filters}
 					/>
 				)}
@@ -175,17 +212,27 @@ export default function App() {
 					<WinnersSummary
 						benchmarks={data.benchmarks}
 						algorithms={data.algorithms}
-						platformMap={platformMap}
+						platforms={platforms}
+						filters={filters}
+					/>
+				)}
+				{comparing && (
+					<CompareChart
+						benchmarks={data.benchmarks}
+						algorithms={data.algorithms}
+						platforms={platforms}
 						filters={filters}
 					/>
 				)}
 
-				<DataTable
-					benchmarks={filtered}
-					algorithms={data.algorithms}
-					platformMap={platformMap}
-					filters={filters}
-				/>
+				{!comparing && (
+					<DataTable
+						benchmarks={filtered}
+						algorithms={data.algorithms}
+						platform={platform}
+						filters={filters}
+					/>
+				)}
 
 				<footer className="mt-8 border-t border-gray-200 pt-4 text-center text-xs text-gray-400 dark:border-gray-800 dark:text-gray-500">
 					<p>

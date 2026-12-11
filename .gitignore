@@ -9,7 +9,7 @@ web/public/data
 *.tsbuildinfo
 
 # Git hooks
-.lefthook-local.yml
+hk.local.pkl
 
 # OS
 .DS_Store

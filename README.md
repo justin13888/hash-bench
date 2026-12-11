@@ -141,25 +141,25 @@ benchmarks — see [Limitations](#limitations).
 ### Prerequisites
 
 - Rust installed via [rustup](https://rustup.rs/)
-- [just](https://github.com/casey/just) command runner (optional, but recommended)
-- [Bun](https://bun.sh/) (for the web dashboard)
+- [mise](https://mise.jdx.dev/), which installs the pinned dev tools (hk, Bun) and
+  runs project tasks. Run `mise install` once after cloning.
 
 ### Commands
 
-All common commands are defined in the [`justfile`](justfile). Run `just` to see available recipes:
+All common commands are defined as tasks in [`mise.toml`](mise.toml). Run `mise tasks` to list them:
 
 ```bash
-just                               # List available recipes
-just bench <machine-id>            # Run all benchmarks and save results
-just bench-filter <machine-id> "BLAKE3"  # Run filtered benchmarks
-just verify                        # Verify results files are complete
-just gen-metadata                  # Regenerate web/src/data/algorithms.json
-just dev                           # Start web dashboard dev server
-just build-web                     # Build the web dashboard
-just check                         # Check the project compiles
-just clippy                        # Run clippy lints
-just fmt                           # Format code
-just clean                         # Clean build artifacts
+mise tasks                                   # List available tasks
+mise run bench <machine-id>                  # Run all benchmarks and save results
+mise run bench-filter <machine-id> "BLAKE3"  # Run filtered benchmarks
+mise run verify                              # Verify results files are complete
+mise run gen-metadata                        # Regenerate web/src/data/algorithms.json
+mise run dev                                 # Start web dashboard dev server
+mise run build-web                           # Build the web dashboard
+mise run check                               # Check the project compiles
+mise run clippy                              # Run clippy lints
+mise run fmt                                 # Format code
+mise run clean                               # Clean build artifacts
 ```
 
 The benchmark binary can also be run directly for finer control over its
@@ -175,39 +175,42 @@ Run `cargo run --release -- run --help` for the full list of flags.
 
 ### Contributing Results
 
-1. Run benchmarks on your machine: `just bench my-machine-id` (it offers to commit
+1. Run benchmarks on your machine: `mise run bench my-machine-id` (it offers to commit
    the resulting `results/my-machine-id/results.json` for you)
-2. Verify the report is complete: `just verify` — it checks every
+2. Verify the report is complete: `mise run verify` — it checks every
    `results/<id>/results.json` contains every expected algorithm × size × thread
    combination, and is run in CI on every pull request
 3. Push — the web dashboard redeploys automatically via CI
 
 ## Development
 
-### Git Hooks (lefthook)
+### Git Hooks (hk)
 
-This project uses [lefthook](https://github.com/evilmartians/lefthook) for pre-commit hooks. After cloning, install the hooks once:
+This project uses [hk](https://hk.jdx.dev/) for Git hooks, configured in
+[`hk.pkl`](hk.pkl). After `mise install`, install the hooks once:
 
 ```bash
-lefthook install
+hk install --mise
 ```
 
-The pre-commit hook runs sequentially: `just fmt`, `just clippy-fix`, `just clippy`,
-then a `git diff --exit-code` check that aborts the commit if the auto-fixes
-modified any tracked files (so you can review and re-stage).
+The pre-commit hook runs `cargo fmt`, then `cargo clippy --fix` followed by
+`cargo clippy -D warnings`, and aborts the commit if the auto-fixes modified any
+files (so you can review and re-stage).
 
-The pre-push hook runs `just fmt-check`, `just clippy`, and `just test`.
+The pre-push hook checks formatting, runs clippy, and runs the test suite.
+You can run the same checks yourself with `hk check --all`, or apply fixes with
+`hk fix --all`.
 
 ### Lint & Format
 
 ```bash
-just fmt-check      # Check Rust formatting
-just clippy         # Run clippy
-just clippy-fix     # Auto-apply clippy fixes
-just lint-web       # Run Biome lint + format check on web
-just fmt            # Format Rust code
-just fmt-web        # Format web source with Biome
-just check-all      # Run all checks (Rust + web)
+mise run fmt-check      # Check Rust formatting
+mise run clippy         # Run clippy
+mise run clippy-fix     # Auto-apply clippy fixes
+mise run lint-web       # Run Biome lint + format check on web
+mise run fmt            # Format Rust code
+mise run fmt-web        # Format web source with Biome
+mise run check-all      # Run all checks (Rust + web)
 ```
 
 ### CI

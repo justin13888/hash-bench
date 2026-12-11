@@ -1,0 +1,139 @@
+[tools]
+hk = "2.16.0"
+bun = "1.4.5"
+
+# ---------------------------------------------------------------------------
+# Benchmarks
+# ---------------------------------------------------------------------------
+
+[tasks.bench]
+description = "Run the full benchmark suite and save results for the given machine"
+usage = 'arg "<machine_id>" help="Machine identifier (results/<machine_id>/)"'
+env = { RUSTFLAGS = "-C target-cpu=native" }
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+RESULT_FILE="results/${usage_machine_id}/results.json"
+cargo run --release -- run --machine-id "${usage_machine_id}" --output "$RESULT_FILE"
+echo "Results saved to $RESULT_FILE."
+read -rp "Commit results? [y/N] " commit
+commit="${commit:-N}"
+if [[ "$commit" =~ ^[Yy]$ ]]; then
+  git add "$RESULT_FILE"
+  git commit -m "Add benchmark results for ${usage_machine_id}"
+  echo "Committed. Push with: git push"
+fi
+'''
+raw = true
+
+[tasks.bench-filter]
+description = "Run benchmarks matching a name filter for the given machine"
+usage = '''
+arg "<machine_id>" help="Machine identifier (results/<machine_id>/)"
+arg "<filter>" help="Benchmark name filter"
+'''
+env = { RUSTFLAGS = "-C target-cpu=native" }
+run = 'cargo run --release -- run --machine-id "${usage_machine_id}" --filter "${usage_filter}" --output "results/${usage_machine_id}/results.json"'
+
+[tasks.gen-metadata]
+description = "Regenerate the algorithm metadata catalogue consumed by the web app"
+run = "cargo run -- metadata --output web/src/data/algorithms.json"
+
+[tasks.verify]
+description = "Verify committed results files contain every expected combination"
+usage = 'arg "[dir]" default="results" help="Results directory"'
+run = 'cargo run --quiet -- verify --dir "${usage_dir}"'
+
+# ---------------------------------------------------------------------------
+# Rust
+# ---------------------------------------------------------------------------
+
+[tasks.test]
+description = "Cross-implementation consistency tests (sw vs HW variants, BLAKE3 vs rayon, library manifest)"
+run = "cargo test --all-features --release -- --nocapture"
+
+[tasks.build]
+description = "Build the project"
+run = "cargo build"
+
+[tasks.build-release]
+description = "Build with native CPU optimizations (release profile)"
+env = { RUSTFLAGS = "-C target-cpu=native" }
+run = "cargo build --release"
+
+[tasks.check]
+description = "Check the project compiles (all targets)"
+run = "cargo check --all-targets"
+
+[tasks.clippy]
+description = "Run clippy lints (all targets, all features)"
+run = "cargo clippy --all-targets --all-features -- -D warnings"
+
+[tasks.clippy-fix]
+description = "Auto-apply clippy fixes to staged + unstaged changes"
+run = "cargo clippy --fix --all-targets --all-features --allow-dirty --allow-staged"
+
+[tasks.clippy-no-default]
+description = "Run clippy with no default features (verifies the minimal build)"
+run = "cargo clippy --no-default-features --all-targets -- -D warnings"
+
+[tasks.check-features]
+description = "Verify a few single-family feature subsets compile in isolation"
+run = [
+  "cargo check --no-default-features --features sha2",
+  "cargo check --no-default-features --features blake3",
+  "cargo check --no-default-features --features crc",
+  "cargo check --no-default-features --features crc-sw",
+  "cargo check --no-default-features --features sha1,sha-hw",
+  "cargo check --no-default-features --features sha2,sha-hw",
+]
+
+[tasks.fmt]
+description = "Format code"
+run = "cargo fmt"
+
+[tasks.fmt-check]
+description = "Check formatting without modifying files"
+run = "cargo fmt -- --check"
+
+[tasks.clean]
+description = "Clean build artifacts"
+run = "cargo clean"
+
+# ---------------------------------------------------------------------------
+# Web
+# ---------------------------------------------------------------------------
+
+[tasks.lint-web]
+description = "Run web lint and format checks (Biome)"
+dir = "web"
+run = "bun run check"
+
+[tasks.fmt-web]
+description = "Format web source files with Biome"
+dir = "web"
+run = "bun run format"
+
+[tasks.typecheck-web]
+description = "Typecheck the web app"
+dir = "web"
+run = "bun run typecheck"
+
+[tasks.dev]
+description = "Start the web app dev server"
+dir = "web"
+run = "bun run dev"
+raw = true
+
+[tasks.build-web]
+description = "Build the web app (processes results + Vite build)"
+dir = "web"
+run = "bun run build"
+
+# ---------------------------------------------------------------------------
+# Aggregate
+# ---------------------------------------------------------------------------
+
+[tasks.check-all]
+description = "Run all checks (Rust fmt, clippy, web lint + typecheck)"
+depends = ["fmt-check", "clippy", "lint-web", "typecheck-web"]

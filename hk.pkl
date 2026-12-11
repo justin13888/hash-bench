@@ -1,0 +1,42 @@
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+local linters = new Mapping<String, Config.Step> {
+  ["cargo_fmt"] = Builtins.cargo_fmt
+  ["cargo_clippy"] = (Builtins.cargo_clippy) {
+    check =
+      "cargo clippy --manifest-path {{workspace_indicator}} --all-targets --all-features --quiet -- -D warnings"
+    // Apply autofixes, then fail on anything clippy could not fix itself.
+    fix =
+      "cargo clippy --manifest-path {{workspace_indicator}} --fix --all-targets --all-features --allow-dirty --allow-staged --quiet && cargo clippy --manifest-path {{workspace_indicator}} --all-targets --all-features --quiet -- -D warnings"
+    depends = "cargo_fmt"
+  }
+}
+
+hooks {
+  // Apply fmt + clippy fixes, but abort the commit if anything changed so the
+  // fixes can be reviewed and re-staged.
+  ["pre-commit"] {
+    fix = true
+    stash = "git"
+    stage = false
+    fail_on_fix = true
+    steps = linters
+  }
+  ["pre-push"] {
+    steps {
+      ...linters
+      ["cargo_test"] = (Builtins.cargo_test) {
+        check = "cargo test --manifest-path {{workspace_indicator}} --all-features --release"
+        depends = "cargo_clippy"
+      }
+    }
+  }
+  ["check"] {
+    steps = linters
+  }
+  ["fix"] {
+    fix = true
+    steps = linters
+  }
+}

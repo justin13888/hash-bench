@@ -1,0 +1,4 @@
+[env]
+# C code compiled by `cc` (e.g. BLAKE3's NEON kernels) for the iOS static
+# library must target the runner app's deployment target (mobile/ios/project.yml).
+IPHONEOS_DEPLOYMENT_TARGET = "17.0"

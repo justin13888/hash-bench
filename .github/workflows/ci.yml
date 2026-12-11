@@ -61,7 +61,7 @@ jobs:
         with:
           install_args: xcodegen
       - name: Build static library
-        run: IPHONEOS_DEPLOYMENT_TARGET=17.0 cargo build --release --target aarch64-apple-ios -p hash-bench-ios-ffi
+        run: cargo build --release --target aarch64-apple-ios -p hash-bench-ios-ffi
       - name: Build runner app (unsigned)
         run: |
           xcodegen generate --quiet --spec mobile/ios/project.yml --project mobile/ios

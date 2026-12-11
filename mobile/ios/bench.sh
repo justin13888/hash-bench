@@ -49,8 +49,7 @@ require_clean_tree
 
 # ── build ────────────────────────────────────────────────────────────────────
 log "Building Rust static library (aarch64-apple-ios, release)"
-# Match the app's deployment target (project.yml) for C code built by cc.
-IPHONEOS_DEPLOYMENT_TARGET=17.0 cargo build --release --target aarch64-apple-ios -p hash-bench-ios-ffi
+cargo build --release --target aarch64-apple-ios -p hash-bench-ios-ffi
 
 log "Building app (Release, team $TEAM, bundle $BUNDLE)"
 xcodegen generate --quiet --spec mobile/ios/project.yml --project mobile/ios

@@ -1,24 +1,29 @@
 [tools]
 hk = "2.16.0"
 bun = "1.4.5"
+# Mobile drivers (mobile/*/bench.sh)
+"cargo:cargo-ndk" = "4.1.2"
+xcodegen = "2.49.0"
 
 # ---------------------------------------------------------------------------
 # Benchmarks
 # ---------------------------------------------------------------------------
 
 [tasks.bench]
-description = "Run the full benchmark suite and save results for the given machine"
+description = "Run the full benchmark suite on this machine and save results"
 usage = 'arg "<machine_id>" help="Machine identifier (results/<machine_id>/)"'
+# Fastest code for this CPU; the exact flags are recorded in the report.
 env = { RUSTFLAGS = "-C target-cpu=native" }
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
 RESULT_FILE="results/${usage_machine_id}/results.json"
+# `run` refuses to start from a dirty tree; verify checks the finished report.
 cargo run --release -- run --machine-id "${usage_machine_id}" --output "$RESULT_FILE"
+cargo run --quiet -- verify --file "$RESULT_FILE"
 echo "Results saved to $RESULT_FILE."
 read -rp "Commit results? [y/N] " commit
-commit="${commit:-N}"
-if [[ "$commit" =~ ^[Yy]$ ]]; then
+if [[ "${commit:-N}" =~ ^[Yy]$ ]]; then
   git add "$RESULT_FILE"
   git commit -m "Add benchmark results for ${usage_machine_id}"
   echo "Committed. Push with: git push"
@@ -26,21 +31,36 @@ fi
 '''
 raw = true
 
-[tasks.bench-filter]
-description = "Run benchmarks matching a name filter for the given machine"
+[tasks.bench-android]
+description = "Benchmark an Android device over USB (set ANDROID_SERIAL if several)"
+usage = 'arg "<machine_id>" help="Machine identifier (results/<machine_id>/)"'
+run = 'mobile/android/bench.sh "${usage_machine_id}"'
+raw = true
+
+[tasks.bench-ios]
+description = "Benchmark an iPhone/iPad over USB (needs HASH_BENCH_TEAM_ID)"
 usage = '''
 arg "<machine_id>" help="Machine identifier (results/<machine_id>/)"
+arg "<cpu_model>" help="SoC name, e.g. \"Apple A19 Pro\" (iOS does not expose it)"
+'''
+run = 'mobile/ios/bench.sh "${usage_machine_id}" --cpu-model "${usage_cpu_model}"'
+raw = true
+
+[tasks.bench-filter]
+description = "Exploratory run of algorithms matching a name filter (not committable)"
+usage = '''
+arg "<machine_id>" help="Machine identifier"
 arg "<filter>" help="Benchmark name filter"
 '''
 env = { RUSTFLAGS = "-C target-cpu=native" }
-run = 'cargo run --release -- run --machine-id "${usage_machine_id}" --filter "${usage_filter}" --output "results/${usage_machine_id}/results.json"'
+run = 'cargo run --release -- run --machine-id "${usage_machine_id}" --filter "${usage_filter}" --allow-dirty --output "target/bench-filter/${usage_machine_id}.json"'
 
 [tasks.gen-metadata]
 description = "Regenerate the algorithm metadata catalogue consumed by the web app"
 run = "cargo run -- metadata --output web/src/data/algorithms.json"
 
 [tasks.verify]
-description = "Verify committed results files contain every expected combination"
+description = "Verify results: provenance, comparability with HEAD, completeness"
 usage = 'arg "[dir]" default="results" help="Results directory"'
 run = 'cargo run --quiet -- verify --dir "${usage_dir}"'
 
@@ -49,8 +69,12 @@ run = 'cargo run --quiet -- verify --dir "${usage_dir}"'
 # ---------------------------------------------------------------------------
 
 [tasks.test]
-description = "Cross-implementation consistency tests (sw vs HW variants, BLAKE3 vs rayon, library manifest)"
-run = "cargo test --all-features --release -- --nocapture"
+description = "Unit tests, known-answer/golden digests, catalogue invariants"
+run = "cargo test --all-features"
+
+[tasks.update-golden]
+description = "Regenerate tests/golden.json after an intentional algorithm/crate change"
+run = "UPDATE_GOLDEN=1 cargo test --test kat"
 
 [tasks.build]
 description = "Build the project"
@@ -83,9 +107,15 @@ run = [
   "cargo check --no-default-features --features sha2",
   "cargo check --no-default-features --features blake3",
   "cargo check --no-default-features --features crc",
-  "cargo check --no-default-features --features crc-sw",
-  "cargo check --no-default-features --features sha1,sha-hw",
-  "cargo check --no-default-features --features sha2,sha-hw",
+  "cargo check --no-default-features --features sha3,k12",
+  "cargo check --no-default-features --features gxhash",
+]
+
+[tasks.check-mobile]
+description = "Check the Android and iOS cross-builds compile"
+run = [
+  "cargo ndk -t arm64-v8a --platform 26 check --bin hash-bench",
+  "cargo check --target aarch64-apple-ios -p hash-bench-ios-ffi",
 ]
 
 [tasks.fmt]

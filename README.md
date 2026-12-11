@@ -74,15 +74,15 @@ Where several crates implement the same algorithm, we benchmarked them side by s
 
 | Algorithm | Kept | Rejected |
 |---|---|---|
-| SHA-256 | `ring`: 2.48 / 1.46 | `sha2` 2.13 / 1.17 (`sha2` still provides SHA-224 and the SHA-512 family: `ring` lacks SHA-224, and the SHA-512 family was within noise) |
-| SHA-1 | `sha1` 0.11: 2.54 / 1.39 | previous hand-rolled intrinsics 2.33 / 1.30 (now redundant, since `sha1` 0.11 auto-detects SHA-NI / ARMv8 SHA1); `ring` 0.65 / 0.27 |
-| CRC32 | `crc-fast`: 90.4 / 24.0 | `crc32fast` 80.0 / 14.0 (~5–10% faster at ≤1 KiB, much slower in bulk) |
-| CRC32C | `crc-fast`: 98.7 / 24.0 | `crc32c` 25.2 / 6.4 |
-| CRC64 (XZ) | `crc-fast`: 59.9 / 20.1 | `crc64fast` 63.3 / 15.1 (stale since 2024) |
-| XXH3 / XXH64 / XXH32 | `xxhash-rust`: XXH3_64 34.8 / 11.3 | `twox-hash` 2.x 40.3 / 11.2 (mixed: faster on M3 in bulk, slower at 64 B and on SM8850) |
-| MurmurHash3 | `fastmurmur3`: 6.75 / 3.74 | `murmur3` 4.07 / 1.78 |
-| Adler32 | `simd-adler32`: 37.7 / 14.6 | `adler2` 6.40 / 2.97 (`adler` is deprecated) |
-| wyhash | `wyhash-final4`: 29.8 / 11.5 | `wyhash`'s final3 27.2 / 9.9. Note that `wyhash::wyhash`, which this benchmark previously measured, is the obsolete **v1** algorithm |
+| SHA-256 | `ring`: 2.48 / 2.40 | `sha2` 2.13 / 2.16 (`sha2` still provides SHA-224 and the SHA-512 family: `ring` lacks SHA-224, and the SHA-512 family was within noise) |
+| SHA-1 | `sha1` 0.11: 2.54 / 2.29 | previous hand-rolled intrinsics 2.33 / 2.15 (now redundant, since `sha1` 0.11 auto-detects SHA-NI / ARMv8 SHA1); `ring` 0.65 / 0.54 |
+| CRC32 | `crc-fast`: 90.4 / 79.5 | `crc32fast` 80.0 / 49.8 (10–20% faster at ≤1 KiB, much slower in bulk) |
+| CRC32C | `crc-fast`: 98.7 / 79.5 | `crc32c` 25.2 / 10.6 |
+| CRC64 (XZ) | `crc-fast`: 59.9 / 56.3 | `crc64fast` 63.3 / 42.9 (stale since 2024) |
+| XXH3 / XXH64 / XXH32 | `xxhash-rust`: XXH3_64 34.8 / 35.4 | `twox-hash` 2.x 40.3 / 36.7 (mixed: 4–15% faster in bulk, 2–3% slower at 64 B and 1 KiB) |
+| MurmurHash3 | `fastmurmur3`: 6.75 / 6.21 | `murmur3` 4.07 / 3.53 |
+| Adler32 | `simd-adler32`: 37.7 / 33.5 | `adler2` 6.40 / 5.58 (`adler` is deprecated) |
+| wyhash | `wyhash-final4`: 29.8 / 24.8 | `wyhash`'s final3 27.2 / 25.5 (mixed; we kept final4, the current upstream revision). Note that `wyhash::wyhash`, which this benchmark previously measured, is the obsolete **v1** algorithm |
 | AHash, FarmHash, FxHash, foldhash, rapidhash, gxhash, HighwayHash | — | no credible alternative Rust implementation |
 
 **Crate flags** (snapshot 2026-12-11, from crates.io and GitHub):
@@ -174,7 +174,7 @@ Both drivers cross-compile a **release** build, install it, run the full benchma
 **Android** ([`mobile/android/bench.sh`](mobile/android/bench.sh)): needs the Android SDK platform-tools (`adb`), an NDK (auto-detected under `$ANDROID_HOME/ndk`, or set `ANDROID_NDK_HOME`), USB debugging enabled, and the phone plugged in. The script:
 - maps the device's CPU features (`/proc/cpuinfo`) to Rust target features, the cross-compile equivalent of `target-cpu=native`;
 - pushes a plain CLI binary to `/data/local/tmp`;
-- keeps the screen on for the duration of the run;
+- keeps the screen awake for the duration of the run (and aborts if it sleeps): Android vendors cap CPU clocks while the display is off;
 - records the device model, SoC and Android version.
 
 Set `ANDROID_SERIAL` if several devices are attached.

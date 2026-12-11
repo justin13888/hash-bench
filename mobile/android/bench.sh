@@ -58,10 +58,17 @@ adb shell "mkdir -p $REMOTE_DIR && rm -f $REMOTE_OUT"
 adb push target/aarch64-linux-android/release/hash-bench "$REMOTE_DIR/hash-bench" >/dev/null
 adb shell chmod 755 "$REMOTE_DIR/hash-bench"
 
-# Keep the screen on while plugged in; restore the previous setting on exit.
+# Keep the screen on for the whole run; restore the previous setting on exit.
+# Screen-off is not cosmetic: vendors cap CPU clocks while the display sleeps
+# (measured: a Snapdragon 8 Elite Gen 5 phone ran 2-3x slower). Use `true`
+# rather than `usb`, because some phones report a USB data cable as AC power.
 ORIG_STAYON="$(adb shell settings get global stay_on_while_plugged_in | tr -d '\r')"
 trap 'adb shell settings put global stay_on_while_plugged_in "${ORIG_STAYON:-0}" >/dev/null 2>&1 || true' EXIT
-adb shell svc power stayon usb
+adb shell svc power stayon true
+adb shell input keyevent KEYCODE_WAKEUP
+awake() { adb shell dumpsys power 2>/dev/null | grep -q "mWakefulness=Awake"; }
+sleep 1
+awake || die "screen did not wake; unlock the phone and retry"
 
 # adb shell joins its arguments into one device-side command string, so quote.
 q() { printf "'%s'" "${1//\'/\'\\\'\'}"; }
@@ -71,6 +78,8 @@ for a in "$@"; do CMD+=" $(q "$a")"; done
 
 log "Running on device (keep it plugged in; screen stays on)"
 adb shell "$CMD"
+# A screen that slept mid-run means some cells ran at capped clocks.
+awake || die "screen went to sleep during the run; results discarded"
 
 mkdir -p "results/$ID"
 adb pull "$REMOTE_OUT" "results/$ID/results.json" >/dev/null

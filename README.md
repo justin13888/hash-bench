@@ -1,231 +1,235 @@
 # hash-bench
 
-This benchmark compares the runtime performance of various hashing algorithms in Rust. This was originally created for analyzing different hashing algorithms to choose the best one for the [Beam](https://github.com/justin13888/beam) project.
-Portable mobile wrappers were later added for testing hardware-accelerated hash algorithms required by [Capsule](https://github.com/Capsulsaurus/Capsule).
+This benchmark compares the runtime performance of hashing algorithms in Rust, on desktops and on phones. It was originally created to choose a hash for the [Beam](https://github.com/justin13888/beam) project, and later extended to Android and iOS to evaluate hardware-accelerated hashing for [Capsule](https://github.com/Capsulsaurus/Capsule).
 
 > Notes:
-> - All implementations are use the best **Rust** implementations which usually are well-optimized for each platform and use platform-specific intrinsics when available. But equivalently, it is limited by the Rust implementation used.
+> - Each algorithm is measured with **one implementation**: the fastest well-maintained Rust crate we found (see [Implementation choices](#implementation-choices)). Results are therefore bounded by that crate's quality.
 > - Not sure which algorithm to reach for? See [Choosing an algorithm](#choosing-an-algorithm).
 
 ## Testing Methodology
 
-The benchmark tests the runtime performance of each hashing algorithm with the following parameters:
+The benchmark measures the time taken to hash input data preloaded into heap memory, across:
 
-- **Input Size**: The size of the input data to hash.
-- **Iterations**: The number of times to hash the input data.
-- **Number of Threads**: The number of threads to use for hashing.
-- **Number of Simultaneous Hashes**: The number of simultaneous hashes to perform.
+- **Input size**: 64 B, 256 B, 1 KiB, 10 MiB and 100 MiB by default.
+- **Thread count**: 1, physical cores and logical cores (deduplicated).
 
-The benchmark measures the time taken to hash the input data preloaded into heap memory. Each measured case is warmed up and then sampled multiple times to get a statistical average (mean, median, and a 95% confidence interval). The thread-count axis records how many threads were involved: for an ordinary algorithm that is the number of independent hashes run concurrently, while an internally-parallel algorithm (BLAKE3 in `rayon` mode) hashes a single stream across that many threads — sized via its own pool so the two are directly comparable. Parallel work is scheduled in pools managed by [rayon](https://github.com/rayon-rs/rayon). For more detail, refer to the code in [`src/`](src/).
+Each cell is warmed up, auto-calibrated so a timed batch spans at least 0.5 ms, and then sampled 30 times. The report records the mean, median, standard deviation and a 95% confidence interval. For an ordinary algorithm, the thread axis is the number of independent hashes run concurrently. For an internally parallel one (BLAKE3 in `rayon` mode), it's the size of the pool hashing a single stream, so the two are directly comparable. Parallel work runs on [rayon](https://github.com/rayon-rs/rayon) pools. See [`src/bench/`](src/bench/) for details.
+
+**Hardware acceleration** is recorded rather than toggled. For every run and algorithm, the report lists the dedicated ISA extensions the implementation used on that device (SHA-NI, ARMv8 SHA1/SHA2/SHA512/SHA3, AES, PCLMULQDQ/PMULL, CRC32 instructions). Generic SIMD (SSE/AVX/NEON) isn't listed: nearly every fast hash vectorises.
 
 ### Algorithms
 
-55 hashing algorithms are benchmarked across two categories.
+59 hashing algorithms are benchmarked across two categories. ⚠️ marks a crate flag (see [Implementation choices](#implementation-choices)); flags are about the Rust crate, not the algorithm.
 
-#### Cryptographic (36)
+#### Cryptographic (37)
 
-| Algorithm | Crate | Output (bits) | Notes |
-|---|---|---|---|
-| BLAKE3 | [`blake3`](https://crates.io/crates/blake3) | 256 | Single-stream |
-| BLAKE3 (rayon) | [`blake3`](https://crates.io/crates/blake3) | 256 | Multi-threaded single stream via `update_rayon` |
-| BLAKE2b512 | [`blake2`](https://crates.io/crates/blake2) | 512 | RFC 7693; used by WireGuard, Argon2 |
-| BLAKE2b256 | [`blake2`](https://crates.io/crates/blake2) | 256 | RFC 7693 |
-| BLAKE2s256 | [`blake2`](https://crates.io/crates/blake2) | 256 | RFC 7693; used by WireGuard |
-| SHA-1 | [`sha1`](https://crates.io/crates/sha1) | 160 | Broken — included for reference only |
-| SHA-224 | [`sha2`](https://crates.io/crates/sha2) | 224 | NIST FIPS 180-4 |
-| SHA-256 | [`sha2`](https://crates.io/crates/sha2) | 256 | NIST FIPS 180-4; used by Bitcoin, TLS |
-| SHA-384 | [`sha2`](https://crates.io/crates/sha2) | 384 | NIST FIPS 180-4; used by TLS |
-| SHA-512 | [`sha2`](https://crates.io/crates/sha2) | 512 | NIST FIPS 180-4 |
-| SHA-512/224 | [`sha2`](https://crates.io/crates/sha2) | 224 | NIST FIPS 180-4 |
-| SHA-512/256 | [`sha2`](https://crates.io/crates/sha2) | 256 | NIST FIPS 180-4 |
-| SHA3-224 | [`sha3`](https://crates.io/crates/sha3) | 224 | NIST FIPS 202 |
-| SHA3-256 | [`sha3`](https://crates.io/crates/sha3) | 256 | NIST FIPS 202 |
-| SHA3-384 | [`sha3`](https://crates.io/crates/sha3) | 384 | NIST FIPS 202 |
-| SHA3-512 | [`sha3`](https://crates.io/crates/sha3) | 512 | NIST FIPS 202 |
-| SHAKE128 | [`sha3`](https://crates.io/crates/sha3) | Variable (XOF) | NIST FIPS 202; benchmarked at 256-bit output |
-| SHAKE256 | [`sha3`](https://crates.io/crates/sha3) | Variable (XOF) | NIST FIPS 202; benchmarked at 512-bit output |
-| Keccak-224 | [`sha3`](https://crates.io/crates/sha3) | 224 | Pre-NIST Keccak |
-| Keccak-256 | [`sha3`](https://crates.io/crates/sha3) | 256 | Pre-NIST Keccak; used by Ethereum |
-| Keccak-384 | [`sha3`](https://crates.io/crates/sha3) | 384 | Pre-NIST Keccak |
-| Keccak-512 | [`sha3`](https://crates.io/crates/sha3) | 512 | Pre-NIST Keccak |
-| MD5 | [`md-5`](https://crates.io/crates/md-5) | 128 | Broken — included for reference only |
-| RIPEMD-128 | [`ripemd`](https://crates.io/crates/ripemd) | 128 | ISO/IEC 10118-3 |
-| RIPEMD-160 | [`ripemd`](https://crates.io/crates/ripemd) | 160 | ISO/IEC 10118-3; used by Bitcoin |
-| RIPEMD-256 | [`ripemd`](https://crates.io/crates/ripemd) | 256 | ISO/IEC 10118-3 |
-| RIPEMD-320 | [`ripemd`](https://crates.io/crates/ripemd) | 320 | ISO/IEC 10118-3 |
-| SM3 | [`sm3`](https://crates.io/crates/sm3) | 256 | Chinese national standard (GB/T 32905-2016) |
-| Streebog-256 | [`streebog`](https://crates.io/crates/streebog) | 256 | Russian standard (GOST R 34.11-2012) |
-| Streebog-512 | [`streebog`](https://crates.io/crates/streebog) | 512 | Russian standard (GOST R 34.11-2012) |
-| Kupyna-224 | [`kupyna`](https://crates.io/crates/kupyna) | 224 | Ukrainian national standard (DSTU 7564:2014) |
-| Kupyna-256 | [`kupyna`](https://crates.io/crates/kupyna) | 256 | Ukrainian national standard (DSTU 7564:2014) |
-| Kupyna-384 | [`kupyna`](https://crates.io/crates/kupyna) | 384 | Ukrainian national standard (DSTU 7564:2014) |
-| Kupyna-512 | [`kupyna`](https://crates.io/crates/kupyna) | 512 | Ukrainian national standard (DSTU 7564:2014) |
-| Whirlpool | [`whirlpool`](https://crates.io/crates/whirlpool) | 512 | ISO/IEC 10118-3; used by VeraCrypt |
-| Ascon-Hash256 | [`ascon-hash`](https://crates.io/crates/ascon-hash) | 256 | NIST SP 800-232 lightweight standard |
+| Algorithm | Crate | Output (bits) | HW extensions used when present | Notes |
+|---|---|---|---|---|
+| BLAKE3 | [`blake3`](https://crates.io/crates/blake3) | 256 | — | Single-stream |
+| BLAKE3 (rayon) | [`blake3`](https://crates.io/crates/blake3) | 256 | — | Multi-threaded single stream via `update_rayon` |
+| BLAKE2b512 / BLAKE2b256 / BLAKE2s256 | [`blake2`](https://crates.io/crates/blake2) | 512 / 256 / 256 | — | RFC 7693; WireGuard, Argon2 |
+| SHA-1 | [`sha1`](https://crates.io/crates/sha1) | 160 | SHA-NI, ARMv8 SHA1 | Broken — reference only |
+| SHA-224 / SHA-256 | [`sha2`](https://crates.io/crates/sha2) | 224 / 256 | SHA-NI, ARMv8 SHA2 | NIST FIPS 180-4 |
+| SHA-384 / SHA-512 / SHA-512/224 / SHA-512/256 | [`sha2`](https://crates.io/crates/sha2) | 384 / 512 / 224 / 256 | ARMv8.2 SHA512 | NIST FIPS 180-4 |
+| SHA3-224 / 256 / 384 / 512 | [`sha3`](https://crates.io/crates/sha3) | 224–512 | ARMv8.2 SHA3 | NIST FIPS 202 |
+| SHAKE128 / SHAKE256 | [`shake`](https://crates.io/crates/shake) | XOF (benched at 256 / 512) | ARMv8.2 SHA3 | NIST FIPS 202 |
+| Keccak-224 / 256 / 384 / 512 | [`sha3`](https://crates.io/crates/sha3) | 224–512 | ARMv8.2 SHA3 | Pre-NIST Keccak; Keccak-256 used by Ethereum |
+| KangarooTwelve | [`k12`](https://crates.io/crates/k12) | XOF (benched at 256) | ARMv8.2 SHA3 | RFC 9861 (KT128) |
+| MD5 | [`md-5`](https://crates.io/crates/md-5) | 128 | — | Broken — reference only |
+| RIPEMD-128 / 160 / 256 / 320 | [`ripemd`](https://crates.io/crates/ripemd) | 128–320 | — | ISO/IEC 10118-3; RIPEMD-160 used by Bitcoin |
+| SM3 | [`sm3`](https://crates.io/crates/sm3) | 256 | — | GB/T 32905-2016 |
+| Streebog-256 / 512 | [`streebog`](https://crates.io/crates/streebog) | 256 / 512 | — | GOST R 34.11-2012 |
+| Kupyna-224 / 256 / 384 / 512 | [`kupyna`](https://crates.io/crates/kupyna) | 224–512 | — | DSTU 7564:2014 |
+| Whirlpool | [`whirlpool`](https://crates.io/crates/whirlpool) | 512 | — | ISO/IEC 10118-3; VeraCrypt |
+| Ascon-Hash256 | [`ascon-hash`](https://crates.io/crates/ascon-hash) ⚠️ low-adoption | 256 | — | NIST SP 800-232 lightweight standard |
 
-#### Non-cryptographic (19)
+#### Non-cryptographic (22)
 
-| Algorithm | Crate | Output (bits) | Notes |
-|---|---|---|---|
-| CRC32 | [`crc32fast`](https://crates.io/crates/crc32fast) | 32 | Hardware-accelerated where available |
-| CRC32C | [`crc32c`](https://crates.io/crates/crc32c) | 32 | Castagnoli polynomial; used by iSCSI, Btrfs, LevelDB, gRPC |
-| CRC64 | [`crc64fast`](https://crates.io/crates/crc64fast) | 64 | CRC-64/XZ (ECMA-182 polynomial, reflected); used by Redis, xz |
-| XXH32 | [`xxhash-rust`](https://crates.io/crates/xxhash-rust) | 32 | |
-| XXH64 | [`xxhash-rust`](https://crates.io/crates/xxhash-rust) | 64 | |
-| XXH3_64 | [`xxhash-rust`](https://crates.io/crates/xxhash-rust) | 64 | Used by Linux kernel, rsync |
-| XXH3_128 | [`xxhash-rust`](https://crates.io/crates/xxhash-rust) | 128 | |
-| SipHash-1-3 | [`siphasher`](https://crates.io/crates/siphasher) | 64 | Used by Python's `dict` default hasher |
-| SipHash-2-4 | [`siphasher`](https://crates.io/crates/siphasher) | 64 | Rust `HashMap` default (via `DefaultHasher`) |
-| AHash | [`ahash`](https://crates.io/crates/ahash) | 64 | Rust `hashbrown` default; uses AES-NI when available |
-| wyhash | [`wyhash`](https://crates.io/crates/wyhash) | 64 | Used by Go runtime (`maphash`), Zig |
-| FxHash | [`rustc-hash`](https://crates.io/crates/rustc-hash) | 64 | Used internally by `rustc` |
-| FarmHash | [`farmhash`](https://crates.io/crates/farmhash) | 64 | Used by Google internally, TensorFlow |
-| MurmurHash3 | [`murmur3`](https://crates.io/crates/murmur3) | 128 | x64 128-bit variant; used by Cassandra, Elasticsearch |
-| HighwayHash-64 | [`highway`](https://crates.io/crates/highway) | 64 | Google; SipHash alternative |
-| HighwayHash-128 | [`highway`](https://crates.io/crates/highway) | 128 | |
-| HighwayHash-256 | [`highway`](https://crates.io/crates/highway) | 256 | |
-| FNV-1a | [`fnv`](https://crates.io/crates/fnv) | 64 | Go `hash/fnv` standard library |
-| Adler32 | [`adler`](https://crates.io/crates/adler) | 32 | Checksum used by zlib/gzip — included for reference |
+| Algorithm | Crate | Output (bits) | HW extensions used when present | Notes |
+|---|---|---|---|---|
+| CRC32 | [`crc32fast`](https://crates.io/crates/crc32fast) | 32 | PCLMULQDQ/VPCLMULQDQ, ARMv8 CRC, PMULL | IEEE; zlib/gzip, PNG |
+| CRC32C | [`crc-fast`](https://crates.io/crates/crc-fast) | 32 | SSE4.2 CRC32, PCLMULQDQ/VPCLMULQDQ, ARMv8 CRC, PMULL, EOR3 | Castagnoli; iSCSI, Btrfs, LevelDB, gRPC |
+| CRC64 | [`crc-fast`](https://crates.io/crates/crc-fast) | 64 | PCLMULQDQ/VPCLMULQDQ, PMULL, EOR3 | CRC-64/XZ; xz |
+| XXH32 / XXH64 | [`xxhash-rust`](https://crates.io/crates/xxhash-rust) | 32 / 64 | — | |
+| XXH3_64 / XXH3_128 | [`xxhash-rust`](https://crates.io/crates/xxhash-rust) | 64 / 128 | — | Linux kernel, rsync |
+| SipHash-1-3 / SipHash-2-4 | [`siphasher`](https://crates.io/crates/siphasher) | 64 | — | Python `dict`; Rust `HashMap` default |
+| AHash | [`ahash`](https://crates.io/crates/ahash) | 64 | AES-NI (compile-time, x86 only) | Portable fallback on aarch64 with stable Rust |
+| foldhash | [`foldhash`](https://crates.io/crates/foldhash) | 64 | — | `hashbrown` default since 0.15 |
+| rapidhash | [`rapidhash`](https://crates.io/crates/rapidhash) | 64 | — | v3; official wyhash successor |
+| gxhash | [`gxhash`](https://crates.io/crates/gxhash) | 64 | AES (compile-time, required) | Skipped on targets without AES + SSE2/NEON |
+| wyhash | [`wyhash`](https://crates.io/crates/wyhash) | 64 | — | final3 revision; Go runtime, Zig |
+| FxHash | [`rustc-hash`](https://crates.io/crates/rustc-hash) | 64 | — | `rustc` (rustc-hash v2 algorithm) |
+| FarmHash | [`farmhash`](https://crates.io/crates/farmhash) ⚠️ stale | 64 | — | Google; TensorFlow |
+| MurmurHash3 | [`fastmurmur3`](https://crates.io/crates/fastmurmur3) ⚠️ stale, low-adoption | 128 | — | x64_128; Cassandra, Elasticsearch |
+| HighwayHash-64 / 128 / 256 | [`highway`](https://crates.io/crates/highway) | 64 / 128 / 256 | — | Google; keyed |
+| FNV-1a | [`fnv`](https://crates.io/crates/fnv) ⚠️ stale | 64 | — | Go `hash/fnv`; crate is feature-complete |
+| Adler32 | [`simd-adler32`](https://crates.io/crates/simd-adler32) | 32 | — | zlib checksum — reference only |
 
-**Inclusion criteria:** Each algorithm family is included only if it is (1) formally standardized (e.g. NIST, ISO, RFC, national standard) or (2) used in at least one significant production system or tool. When a family is included, all standard output-size variants are benchmarked for completeness.
+**Inclusion criteria:** each algorithm family is included only if it's (1) formally standardized (NIST, ISO, RFC, national standard) or (2) used in at least one significant production system or tool. When a family is included, all of its standard output sizes are benchmarked.
+
+### Implementation choices
+
+Where several crates implement the same algorithm, we benchmarked them side by side and kept the fastest. When two were within about 5% of each other, we kept the better-maintained crate. Candidates had to produce bit-identical output before they were timed. The bake-off ran single-threaded at 64 B / 1 KiB / 1 MiB. Figures below are GB/s on an Apple M3 Pro (2026-12).
+
+| Algorithm | Kept | Rejected (GB/s at 64 B / 1 KiB / 1 MiB) |
+|---|---|---|
+| SHA-1 | `sha1` 0.11: 1.10 / 2.22 / 2.54 | previous hand-rolled intrinsics 1.17 / 2.20 / 2.33 (now redundant: `sha1` 0.11 auto-detects SHA-NI / ARMv8 SHA1); `ring` 0.27 / 0.60 / 0.65 |
+| SHA-256 | `sha2` 0.11: 1.15 / 2.34 / 2.13 | `ring` 1.12 / 2.58 / 2.48 — close, but splitting the SHA-2 family across crates isn't worth it |
+| CRC32C | `crc-fast`: 19.98 / 54.85 / 98.67 | `crc32c` 9.49 / 18.84 / 25.15 |
+| CRC64 (XZ) | `crc-fast`: 7.42 / 48.30 / 59.89 | `crc64fast` 4.26 / 49.54 / 63.28 (stale since 2024) |
+| CRC32 | `crc32fast`: 25.19 / 62.85 / 79.95 | `crc-fast` 20.18 / 56.55 / 90.40 (mixed; kept the more widely used crate) |
+| XXH3 / XXH64 / XXH32 | `xxhash-rust` | `twox-hash` 2.x (mixed: faster ≥1 KiB, slower at 64 B) |
+| MurmurHash3 | `fastmurmur3`: 8.02 / 6.94 / 6.75 | `murmur3` 2.77 / 3.57 / 4.07 |
+| Adler32 | `simd-adler32`: 14.16 / 40.69 / 37.65 | `adler2` 4.13 / 5.62 / 6.40 (`adler` is deprecated) |
+| wyhash | `wyhash` (final3): 20.94 / 32.31 / 27.22 | `wyhash-final4` 22.73 / 33.68 / 29.78 (≈, ~700 downloads/90 days); the previously benchmarked `wyhash::wyhash` is the obsolete **v1** algorithm |
+| AHash, FarmHash, FxHash, foldhash, rapidhash, gxhash, HighwayHash | — | no credible alternative Rust implementation |
+
+**Crate flags** (snapshot 2026-12-11, from crates.io and GitHub):
+- *stale*: no release in the previous 24 months.
+- *low-adoption*: fewer than ~500k downloads in the last 90 days **and** fewer than 100 GitHub stars.
 
 ## Results
 
 **Live interactive results:** [hash.justinchung.net](https://hash.justinchung.net)
 
-Raw benchmark data is stored in the [`results/`](results/) directory, one
-`results.json` per machine ID. Each report conforms to a versioned JSON Schema
-([`schema/results.v2.schema.json`](schema/results.v2.schema.json)), so the format
-is consistent across platforms and machine-parseable without any hardcoding. The
-web dashboard at the link above is automatically deployed when results are updated.
+Raw data lives in [`results/`](results/): one `results/<machine-id>/results.json` per device, conforming to [`schema/results.v4.schema.json`](schema/results.v4.schema.json). The dashboard shows one device at a time. Cross-device comparison is a separate, explicit view.
+
+### Provenance and comparability
+
+Every report says exactly what produced it:
+
+- **`build`**:
+  - `git_commit`, and `git_dirty`, which covers uncommitted changes to build inputs: `src/`, `Cargo.*`, `build.rs`, `rust-toolchain.toml`, `mobile/`;
+  - `rustc` version;
+  - target triple and profile;
+  - effective RUSTFLAGS;
+  - the target features compiled in.
+
+  All of this is captured at compile time by [`build.rs`](build.rs).
+- **`algorithms`**: for each algorithm, the crate and its exact locked version, plus the HW extensions used on the device.
+- **`methodology_version`**: bumped whenever a change alters what a number means. That includes the harness, input generation, how threads are applied, or how throughput is derived.
+
+`hash-bench run` **refuses to run** from a dirty tree, an unknown commit or a non-release build. `--allow-dirty` exists for throwaway runs, but `verify` rejects their output.
+
+`hash-bench verify`, which runs in CI on every PR and gates deployment, is **strict**. A result only passes if:
+1. it was built clean, in release mode, from a commit that is an ancestor of `HEAD`;
+2. its `methodology_version`, `rustc`, and **every algorithm's crate and crate version** match the current checkout;
+3. it covers every algorithm in the catalogue, at every size and thread count it declares, exactly once. The only exception is algorithms with a compile-time requirement, such as gxhash, which may be listed as skipped with a reason.
+
+A dependency bump, toolchain bump or methodology change therefore makes existing results **stale**, and those machines have to be re-run (or their results removed) in the same PR. That's deliberate: the dashboard never compares numbers produced by different library versions. Verification is host-independent, so x86 CI can verify an iPhone result.
 
 ## Choosing an algorithm
 
-A faster hash is only useful if it's the right *kind* of hash. In practice, the
-choice is less about raw throughput than about whether you need cryptographic
-guarantees — and, separately, whether you need a *standardized* algorithm:
+A faster hash is only useful if it's the right *kind* of hash. In practice, the choice is less about raw throughput than about whether you need cryptographic guarantees. Separately, it's about whether you need a *standardized* algorithm:
 
-- **Cryptographic + security-sensitive:** prefer a NIST-standardized
-  (SHA-2 / SHA-3) hash. Both are hardware-accelerated on modern CPUs and fast
-  enough for almost all workloads, and standardization tends to matter for
-  audits, compliance, and interop. BLAKE3 is faster still and shines when you
-  can exploit its internal multi-threading on large inputs, but single-stream
-  SHA-2/SHA-3 is usually sufficient and avoids the standardization question.
-- **Non-cryptographic (hash maps, checksums, dedup, sharding):** the XXH3
-  family (XXH3_64 / XXH3_128) is an excellent default with essentially no
-  downside, barring strict latency constraints on tiny keys or a need to match
-  an existing on-disk/wire format.
+- **Cryptographic + security-sensitive:** prefer a NIST-standardized (SHA-2 / SHA-3) hash. Both are hardware-accelerated on modern CPUs and fast enough for almost all workloads. Standardization also tends to matter for audits, compliance and interop. BLAKE3 is faster still and shines when you can use its internal multi-threading on large inputs, but single-stream SHA-2/SHA-3 is usually sufficient and avoids the standardization question.
+- **Non-cryptographic (hash maps, checksums, dedup, sharding):** the XXH3 family (XXH3_64 / XXH3_128) is an excellent default with essentially no downside. The exceptions are strict latency constraints on tiny keys, or a need to match an existing on-disk or wire format.
 
-This is general engineering guidance, not a conclusion drawn from these
-benchmarks — see [Limitations](#limitations).
+This is general engineering guidance, not a conclusion drawn from these benchmarks — see [Limitations](#limitations).
 
 ## Project layout
 
 `hash-bench` is a Rust **library** plus a standalone benchmark **binary**:
 
-- Each algorithm family lives in its own module under
-  [`src/algorithms/`](src/algorithms/), carrying its own metadata, behind its own
-  Cargo feature. [`src/registry.rs`](src/registry.rs) defines the metadata types
-  and `src/lib.rs` aggregates whichever families are enabled.
-- Every hash crate is an optional dependency. A slim build selects only the
-  families it needs, e.g. `cargo build --no-default-features --features sha2,blake3`
-  — useful for bundling into desktop or thin mobile (Android/iOS) wrappers.
-- The benchmark is a normal binary (not a `cargo bench` harness), so it can be
-  cross-compiled and run on targets without a Rust toolchain installed.
-- Algorithm metadata is the single source of truth: `hash-bench metadata` emits
-  [`web/src/data/algorithms.json`](web/src/data/algorithms.json), which the web
-  dashboard consumes for categories and labels.
+- Each algorithm family lives in its own module under [`src/algorithms/`](src/algorithms/), carrying its own metadata, behind its own Cargo feature. [`src/registry.rs`](src/registry.rs) defines the metadata types and `src/lib.rs` aggregates whichever families are enabled. The catalogue is target-independent.
+- Every hash crate is an optional dependency. A slim build selects only the families it needs, e.g. `cargo build --no-default-features --features sha2,blake3`.
+- The CLI lives in [`src/cli.rs`](src/cli.rs). It's used by the desktop binary and, through [`mobile/ios/ffi`](mobile/ios/ffi), by the iOS runner app.
+- Algorithm metadata is the single source of truth: `hash-bench metadata` emits [`web/src/data/algorithms.json`](web/src/data/algorithms.json), which the dashboard consumes.
+- [`tests/kat.rs`](tests/kat.rs) checks every algorithm against published test vectors where they exist, and against a golden snapshot ([`tests/golden.json`](tests/golden.json)) so that a crate upgrade or swap can't silently change an algorithm.
 
 ## Running the benchmark
 
 ### Prerequisites
 
-- Rust installed via [rustup](https://rustup.rs/)
-- [mise](https://mise.jdx.dev/), which installs the pinned dev tools (hk, Bun) and
-  runs project tasks. Run `mise install` once after cloning.
+- Rust via [rustup](https://rustup.rs/). The toolchain and mobile targets are pinned in [`rust-toolchain.toml`](rust-toolchain.toml).
+- [mise](https://mise.jdx.dev/), which installs the pinned dev tools (hk, Bun, cargo-ndk, XcodeGen) and runs project tasks. Run `mise install` once after cloning.
 
 ### Commands
 
-All common commands are defined as tasks in [`mise.toml`](mise.toml). Run `mise tasks` to list them:
-
 ```bash
 mise tasks                                   # List available tasks
-mise run bench <machine-id>                  # Run all benchmarks and save results
-mise run bench-filter <machine-id> "BLAKE3"  # Run filtered benchmarks
-mise run verify                              # Verify results files are complete
+mise run bench <machine-id>                  # Benchmark this machine (target-cpu=native)
+mise run bench-android <machine-id>          # Benchmark an Android device over USB
+mise run bench-ios <machine-id> "<SoC>"      # Benchmark an iPhone/iPad over USB
+mise run bench-filter <machine-id> "BLAKE3"  # Exploratory filtered run (not committable)
+mise run verify                              # Verify all results (as CI does)
+mise run test                                # Unit + known-answer + golden tests
 mise run gen-metadata                        # Regenerate web/src/data/algorithms.json
-mise run dev                                 # Start web dashboard dev server
-mise run build-web                           # Build the web dashboard
-mise run check                               # Check the project compiles
-mise run clippy                              # Run clippy lints
-mise run fmt                                 # Format code
-mise run clean                               # Clean build artifacts
+mise run dev                                 # Start the web dashboard dev server
+mise run check-all                           # fmt, clippy, web lint + typecheck
 ```
 
-The benchmark binary can also be run directly for finer control over its
-parameters:
+The binary can also be run directly for finer control (`cargo run --release -- run --help`):
 
 ```bash
 cargo run --release -- run --machine-id my-machine \
-  --sizes 64,1024,1048576 --concurrency 1,8 \
-  --sample-count 30 --warmup 3000 --cpu-model "AMD Ryzen 9 7900X"
+  --sizes 64,1024,1048576 --concurrency 1,8 --sample-count 30 --warmup 3000
 ```
 
-Run `cargo run --release -- run --help` for the full list of flags.
+### Mobile (Android and iOS, driven from a Mac over USB)
 
-### Contributing Results
+Both drivers cross-compile a **release** build, install it, run the full benchmark on the device while streaming progress to your terminal, and copy the report into `results/<machine-id>/results.json`. They then run `verify` on it. No app has to be opened by hand and no data has to be sent back manually.
 
-1. Run benchmarks on your machine: `mise run bench my-machine-id` (it offers to commit
-   the resulting `results/my-machine-id/results.json` for you)
-2. Verify the report is complete: `mise run verify` — it checks every
-   `results/<id>/results.json` contains every expected algorithm × size × thread
-   combination, and is run in CI on every pull request
-3. Push — the web dashboard redeploys automatically via CI
+**Android** ([`mobile/android/bench.sh`](mobile/android/bench.sh)): needs the Android SDK platform-tools (`adb`), an NDK (auto-detected under `$ANDROID_HOME/ndk`, or set `ANDROID_NDK_HOME`), USB debugging enabled, and the phone plugged in. The script:
+- maps the device's CPU features (`/proc/cpuinfo`) to Rust target features, the cross-compile equivalent of `target-cpu=native`;
+- pushes a plain CLI binary to `/data/local/tmp`;
+- keeps the screen on for the duration of the run;
+- records the device model, SoC and Android version.
+
+Set `ANDROID_SERIAL` if several devices are attached.
+
+```bash
+mise run bench-android pixel-9-pro
+```
+
+**iOS** ([`mobile/ios/`](mobile/ios/)): iOS can't run a bare binary, so a minimal SwiftUI app links the Rust CLI as a static library and forwards its launch arguments to it. Requirements:
+- Xcode, and an Apple development team ID for automatic signing (`HASH_BENCH_TEAM_ID`);
+- the device trusting this Mac, with Developer Mode on;
+- the device unlocked, with the app in the foreground for the whole run. The app disables auto-lock.
+
+The SoC name must be passed explicitly because iOS doesn't expose it.
+
+```bash
+HASH_BENCH_TEAM_ID=ABCDE12345 mise run bench-ios iphone-17-pro-max "Apple A19 Pro"
+```
+
+### Contributing results
+
+1. Start from a commit that's on `master` (or in your PR), with no uncommitted changes to build inputs. The run refuses to start from a dirty tree.
+2. Run `mise run bench <id>` (desktop), `mise run bench-android <id>` or `mise run bench-ios <id> "<SoC>"`.
+3. Open a PR with `results/<id>/results.json`. CI runs `verify`, which checks provenance, comparability with `HEAD` and completeness. The dashboard redeploys when the PR is merged.
+
+If your PR changes dependencies, the toolchain or methodology, `verify` will flag every existing result as stale. Re-run those machines or remove their results in the same PR.
 
 ## Development
 
 ### Git Hooks (hk)
 
-This project uses [hk](https://hk.jdx.dev/) for Git hooks, configured in
-[`hk.pkl`](hk.pkl). After `mise install`, install the hooks once:
-
-```bash
-hk install --mise
-```
-
-The pre-commit hook runs `cargo fmt`, then `cargo clippy --fix` followed by
-`cargo clippy -D warnings`, and aborts the commit if the auto-fixes modified any
-files (so you can review and re-stage).
-
-The pre-push hook checks formatting, runs clippy, and runs the test suite.
-You can run the same checks yourself with `hk check --all`, or apply fixes with
-`hk fix --all`.
-
-### Lint & Format
-
-```bash
-mise run fmt-check      # Check Rust formatting
-mise run clippy         # Run clippy
-mise run clippy-fix     # Auto-apply clippy fixes
-mise run lint-web       # Run Biome lint + format check on web
-mise run fmt            # Format Rust code
-mise run fmt-web        # Format web source with Biome
-mise run check-all      # Run all checks (Rust + web)
-```
+This project uses [hk](https://hk.jdx.dev/) for Git hooks, configured in [`hk.pkl`](hk.pkl). After `mise install`, install the hooks once with `hk install --mise`.
+- **pre-commit**: runs `cargo fmt`, then `cargo clippy --fix` followed by `cargo clippy -D warnings`. It aborts the commit if the auto-fixes modified any files.
+- **pre-push**: also runs the test suite.
 
 ### CI
 
-All pushes to `master` and pull requests run the [CI workflow](.github/workflows/ci.yml), which checks:
-- Rust: `cargo fmt --check`, `cargo clippy --all-features`, `cargo check`, a minimal
-  no-default-features build, and that `algorithms.json` is in sync with the registry
-- Web: `biome check`, schema validation of results, TypeScript type checking
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every PR and push to `master`:
+- **Rust**:
+  - fmt;
+  - clippy (all features and no features);
+  - feature subsets;
+  - tests;
+  - the `algorithms.json` sync check;
+  - `verify` on all results.
+- **Android / iOS**: release cross-builds, including the unsigned iOS runner app.
+- **Web**: Biome, typecheck, and a build that validates every result against the JSON Schemas.
+- **Deploy** (on `master` only): publishes the dashboard to Cloudflare Pages, and only if Rust and Web both pass.
 
 ## Limitations
 
-- **Single-machine results**: Benchmarks reflect the specific hardware they were run on. Results are not directly comparable across machines due to differences in CPU microarchitecture, cache sizes, and available instruction sets (e.g. AES-NI, AVX2).
-- **Throughput only**: The benchmark measures raw hashing throughput on pre-loaded heap memory. It does not capture latency for small/single-use hashes, memory allocation overhead, or streaming use cases.
-- **Pure Rust implementations**: Results depend on the quality of each crate's implementation. Some algorithms may have faster implementations in C/C++ or via hardware intrinsics not yet exposed in their Rust crates.
-- **No collision/security testing**: This benchmark is purely for performance. It does not evaluate collision resistance, cryptographic strength, or suitability for any particular security use case.
+- **Per-device results**: numbers reflect the specific hardware and its thermal state. Phones in particular throttle during long runs; keep them plugged in and cool. Compare devices only through the dedicated comparison view.
+- **Throughput only**: the benchmark measures raw hashing throughput on preloaded heap memory. It doesn't capture memory allocation overhead or streaming use cases.
+- **Rust implementations**: results depend on the quality of each crate's implementation; faster C/C++ or assembly implementations may exist. HW feature labels come from reading each crate's dispatch code combined with runtime CPU detection. They are not an instruction trace.
+- **Scheduling**: no core pinning. On big.LITTLE / P+E-core systems, the OS decides placement.
+- **No collision/security testing**: this benchmark is purely about performance.
 
 ## Contributions
 

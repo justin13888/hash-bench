@@ -13,7 +13,13 @@ import {
 	formatValue,
 	implTooltipHtml,
 } from "../lib/format";
-import { ciBounds, metricValue } from "../lib/stats";
+import {
+	axisCiBounds,
+	ciBounds,
+	ciSpread,
+	isNoisy,
+	metricValue,
+} from "../lib/stats";
 import type {
 	AlgorithmMeta,
 	BenchmarkResult,
@@ -98,9 +104,10 @@ function buildOption(
 			: NONCRYPTO_COLOR,
 	);
 
-	// Fit the axis to the visible bars *and* their CI whiskers.
+	// Fit the axis to the visible bars and their CI whiskers (whiskers capped,
+	// so a single very noisy cell cannot squash the chart; see axisCiBounds).
 	const extent = valueAxisExtent(
-		[...values, ...errorData.flat()],
+		[...values, ...entries.flatMap((e) => axisCiBounds(e, metric))],
 		filters.logScale,
 	);
 
@@ -121,6 +128,9 @@ function buildOption(
 					`Mean latency: ${formatNs(b.mean_ns)}`,
 					`Median latency: ${formatNs(b.median_ns)}`,
 					`95% CI: ${formatValue(lo, metric)} – ${formatValue(hi, metric)}`,
+					isNoisy(b)
+						? `<span style="color:#d97706">⚠ Noisy: the CI spans ${(ciSpread(b) * 100).toFixed(0)}% of the median</span>`
+						: "",
 				]
 					.filter(Boolean)
 					.join("<br/>");

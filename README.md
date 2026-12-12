@@ -13,7 +13,7 @@ The benchmark measures the time taken to hash input data preloaded into heap mem
 - **Input size**: 64 B, 256 B, 1 KiB, 10 MiB and 100 MiB by default.
 - **Thread count**: 1, physical cores and logical cores (deduplicated).
 
-Each cell is warmed up, auto-calibrated so a timed batch spans at least 0.5 ms, and then sampled 30 times. The report records the mean, median, standard deviation and a 95% confidence interval. For an ordinary algorithm, the thread axis is the number of independent hashes run concurrently. For an internally parallel one (BLAKE3 in `rayon` mode), it's the size of the pool hashing a single stream, so the two are directly comparable. Parallel work runs on [rayon](https://github.com/rayon-rs/rayon) pools. See [`src/bench/`](src/bench/) for details.
+Each cell is auto-calibrated so a timed batch spans at least 0.5 ms, then warmed up. Samples are taken **round-robin**: within each (size, threads) group, every algorithm contributes one timed batch per round, for 30 rounds. Slow drift in the machine's state (thermal throttling, above all on phones) then hits every algorithm in the group equally, so rankings within a group stay fair even when absolute speed drifts. The report records the mean, median, standard deviation and a 95% confidence interval. For an ordinary algorithm, the thread axis is the number of independent hashes run concurrently. For an internally parallel one (BLAKE3 in `rayon` mode), it's the size of the pool hashing a single stream, so the two are directly comparable. Parallel work runs on [rayon](https://github.com/rayon-rs/rayon) pools. See [`src/bench/`](src/bench/) for details.
 
 **Hardware acceleration** is recorded rather than toggled. For every run and algorithm, the report lists the dedicated ISA extensions the implementation used on that device (SHA-NI, ARMv8 SHA1/SHA2/SHA512/SHA3, AES, PCLMULQDQ/PMULL, CRC32 instructions). Generic SIMD (SSE/AVX/NEON) isn't listed: nearly every fast hash vectorises.
 
@@ -226,7 +226,8 @@ This project uses [hk](https://hk.jdx.dev/) for Git hooks, configured in [`hk.pk
 
 ## Limitations
 
-- **Per-device results**: numbers reflect the specific hardware and its thermal state. Phones in particular throttle during long runs; keep them plugged in and cool. Compare devices only through the dedicated comparison view.
+- **Per-device results**: numbers reflect the specific hardware and its thermal state. Phones throttle during long runs. On a Snapdragon 8 Elite Gen 5, compute-bound hashes ran 1.3–1.7× faster on a cool phone than late in a full run. Round-robin sampling keeps algorithms comparable *within* a (size, threads) group. Comparisons *across* sizes or thread counts on a phone, and absolute phone numbers, reflect sustained (warm) performance rather than peak. Compare devices only through the dedicated comparison view.
+- **Noisy cells**: tiny inputs hashed on every core are dominated by thread wake-up jitter, especially on Android. Cells whose 95% CI spans more than 25% of the median are marked ⚠ in the dashboard.
 - **Throughput only**: the benchmark measures raw hashing throughput on preloaded heap memory. It doesn't capture memory allocation overhead or streaming use cases.
 - **Rust implementations**: results depend on the quality of each crate's implementation; faster C/C++ or assembly implementations may exist. HW feature labels come from reading each crate's dispatch code combined with runtime CPU detection. They are not an instruction trace.
 - **Scheduling**: no core pinning. On big.LITTLE / P+E-core systems, the OS decides placement.

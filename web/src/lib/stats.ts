@@ -29,6 +29,38 @@ export function ciBounds(
 	return [row.ci_lower_ns, row.ci_upper_ns];
 }
 
+/**
+ * A cell is "noisy" when its 95% CI spans more than this fraction of the
+ * median. Typical cells span 1–5%; the noisy ones are mostly tiny inputs
+ * hashed on every core, where thread wake-up jitter dominates.
+ */
+export const NOISY_CI_SPREAD = 0.25;
+
+/** Width of the 95% CI relative to the median latency. */
+export function ciSpread(row: BenchmarkResult): number {
+	return row.median_ns > 0
+		? (row.ci_upper_ns - row.ci_lower_ns) / row.median_ns
+		: 0;
+}
+
+export function isNoisy(row: BenchmarkResult): boolean {
+	return ciSpread(row) > NOISY_CI_SPREAD;
+}
+
+/**
+ * CI ends used to *fit the axis*, capped at ×/÷1.5 of the plotted value so
+ * one very wide interval cannot squash every other bar. The drawn whisker
+ * is clipped at the axis edge; tooltips and the table show the full CI.
+ */
+export function axisCiBounds(
+	row: BenchmarkResult,
+	metric: Metric,
+): [number, number] {
+	const v = metricValue(row, metric);
+	const [lo, hi] = ciBounds(row, metric);
+	return [Math.max(lo, v / 1.5), Math.min(hi, v * 1.5)];
+}
+
 function overlaps(a: [number, number], b: [number, number]): boolean {
 	return Math.max(a[0], b[0]) <= Math.min(a[1], b[1]);
 }

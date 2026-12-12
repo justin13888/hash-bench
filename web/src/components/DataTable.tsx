@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { formatBytes, formatNs } from "../lib/format";
-import { adjacencyTierRanks } from "../lib/stats";
+import { adjacencyTierRanks, ciSpread, isNoisy } from "../lib/stats";
 import type {
 	AlgorithmMeta,
 	BenchmarkResult,
@@ -229,6 +229,14 @@ export default function DataTable({
 							</td>
 							<td className="px-3 py-2 text-right tabular-nums">
 								{formatNs(b.ci_lower_ns)} – {formatNs(b.ci_upper_ns)}
+								{isNoisy(b) && (
+									<span
+										className="ml-1 text-amber-600"
+										title={`Noisy: the 95% CI spans ${(ciSpread(b) * 100).toFixed(0)}% of the median`}
+									>
+										⚠
+									</span>
+								)}
 							</td>
 						</tr>
 					))}

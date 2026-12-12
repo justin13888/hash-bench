@@ -15,7 +15,7 @@ use rayon::prelude::*;
 
 use crate::provenance::{BuildInfo, crate_version};
 use crate::registry::{Algorithm, Runner};
-use harness::{HarnessConfig, Stats, measure};
+use harness::{HarnessConfig, measure_interleaved};
 use report::{AlgorithmRun, PlatformInfo, Report, ReportConfig, ResultRow, Skipped};
 
 /// Version of the measurement methodology. Results with a different value
@@ -24,7 +24,10 @@ use report::{AlgorithmRun, PlatformInfo, Report, ReportConfig, ResultRow, Skippe
 /// **Bump this** whenever a change alters what a number means: the harness
 /// (calibration, warm-up, statistics), input generation, how concurrency is
 /// applied, or how throughput is derived. Pure refactors don't need a bump.
-pub const METHODOLOGY_VERSION: u32 = 1;
+///
+/// History: 1 = each cell sampled in one block; 2 = algorithms sampled
+/// round-robin within each (size, threads) group.
+pub const METHODOLOGY_VERSION: u32 = 2;
 
 /// Fixed seed for reproducible benchmark data across runs and platforms.
 const RNG_SEED: u64 = 0xDEAD_BEEF_CAFE_BABE;
@@ -77,29 +80,23 @@ fn bytes_per_unit(runner: Runner, size: usize, concurrency: usize) -> u64 {
     }
 }
 
-/// Measure one (algorithm, size, concurrency) cell.
-fn measure_cell(
-    harness: &HarnessConfig,
+/// The timed unit for one (algorithm, size, concurrency) cell.
+fn cell_unit<'a>(
     runner: Runner,
-    data: &[u8],
+    data: &'a [u8],
     concurrency: usize,
-    pool: &ThreadPool,
-) -> Stats {
+    pool: &'a ThreadPool,
+) -> Box<dyn FnMut() + 'a> {
     match runner {
-        Runner::SingleStream(f) => {
-            if concurrency <= 1 {
-                measure(harness, || f(black_box(data)))
-            } else {
-                measure(harness, || {
-                    pool.install(|| {
-                        (0..concurrency)
-                            .into_par_iter()
-                            .for_each(|_| f(black_box(data)));
-                    });
-                })
-            }
-        }
-        Runner::ParallelStream(f) => measure(harness, || f(black_box(data), pool)),
+        Runner::SingleStream(f) if concurrency <= 1 => Box::new(move || f(black_box(data))),
+        Runner::SingleStream(f) => Box::new(move || {
+            pool.install(|| {
+                (0..concurrency)
+                    .into_par_iter()
+                    .for_each(|_| f(black_box(data)));
+            });
+        }),
+        Runner::ParallelStream(f) => Box::new(move || f(black_box(data), pool)),
     }
 }
 
@@ -160,6 +157,7 @@ pub fn run_benchmarks(cfg: &BenchConfig) -> Report {
     };
 
     let total_cells = cfg.concurrency.len() * datasets.len() * runnable.len();
+    let total_groups = cfg.concurrency.len() * datasets.len();
     eprintln!(
         "Benchmarking {} algorithm(s) × {} size(s) × {} concurrency level(s) = {} cells",
         runnable.len(),
@@ -167,21 +165,37 @@ pub fn run_benchmarks(cfg: &BenchConfig) -> Report {
         cfg.concurrency.len(),
         total_cells,
     );
+    eprintln!("Algorithms are sampled round-robin within each (size, threads) group.");
     print_notices(&skipped, &algorithms);
 
     let mut results: Vec<ResultRow> = Vec::new();
-    let mut cell = 0usize;
+    let mut group = 0usize;
     for &concurrency in &cfg.concurrency {
         let pool = build_pool(concurrency);
         for (size, data) in &datasets {
-            for alg in &runnable {
-                let runner = alg.runner.expect("partitioned on runner.is_some()");
-                cell += 1;
-                eprintln!(
-                    "[{cell}/{total_cells}] {} @ {} B, {} thread(s)",
-                    alg.name, size, concurrency,
-                );
-                let stats = measure_cell(&harness, runner, data, concurrency, &pool);
+            group += 1;
+            let runners: Vec<Runner> = runnable
+                .iter()
+                .map(|a| a.runner.expect("partitioned on runner.is_some()"))
+                .collect();
+            let mut units: Vec<Box<dyn FnMut() + '_>> = runners
+                .iter()
+                .map(|&r| cell_unit(r, data, concurrency, &pool))
+                .collect();
+            eprintln!(
+                "[{group}/{total_groups}] {size} B, {concurrency} thread(s): calibrating and warming up {} algorithm(s)",
+                units.len(),
+            );
+            let stats = measure_interleaved(&harness, &mut units, |round| {
+                if round % 5 == 0 || round == cfg.sample_count {
+                    eprintln!(
+                        "[{group}/{total_groups}] {size} B, {concurrency} thread(s): round {round}/{}",
+                        cfg.sample_count
+                    );
+                }
+            });
+            drop(units);
+            for ((alg, &runner), stats) in runnable.iter().zip(&runners).zip(stats) {
                 let bytes = bytes_per_unit(runner, *size, concurrency);
                 let throughput_bps = if stats.mean_ns > 0.0 {
                     bytes as f64 / (stats.mean_ns * 1e-9)

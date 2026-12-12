@@ -38,7 +38,7 @@ pub struct Stats {
 }
 
 /// Auto-calibrate how many times `unit` must run for a batch to span [`MIN_BATCH`].
-fn calibrate(unit: &mut impl FnMut()) -> u64 {
+fn calibrate(unit: &mut Box<dyn FnMut() + '_>) -> u64 {
     let mut inner: u64 = 1;
     loop {
         let start = Instant::now();
@@ -59,29 +59,54 @@ fn calibrate(unit: &mut impl FnMut()) -> u64 {
     }
 }
 
-/// Measure `unit`: warm up, then collect `sample_count` per-call timings.
-pub fn measure(cfg: &HarnessConfig, mut unit: impl FnMut()) -> Stats {
-    let inner = calibrate(&mut unit);
+/// Measure a group of units **interleaved**: calibrate and warm up each, then
+/// collect samples round-robin (one timed batch per unit per round, with the
+/// starting unit rotated each round). Slow drift in the machine's state —
+/// above all thermal throttling on phones — then lands on every unit of the
+/// group equally instead of on whichever ran last, so units within a group
+/// stay comparable. `on_round` is called after each round (progress).
+pub fn measure_interleaved(
+    cfg: &HarnessConfig,
+    units: &mut [Box<dyn FnMut() + '_>],
+    mut on_round: impl FnMut(usize),
+) -> Vec<Stats> {
+    let inner: Vec<u64> = units.iter_mut().map(calibrate).collect();
 
-    let warm_start = Instant::now();
-    while warm_start.elapsed() < cfg.warmup {
-        for _ in 0..inner {
-            unit();
+    for (unit, &n) in units.iter_mut().zip(&inner) {
+        let warm_start = Instant::now();
+        while warm_start.elapsed() < cfg.warmup {
+            for _ in 0..n {
+                unit();
+            }
         }
     }
 
+    let count = units.len();
+    let mut samples: Vec<Vec<f64>> = vec![Vec::with_capacity(cfg.sample_count); count];
+    for round in 0..cfg.sample_count {
+        for k in 0..count {
+            let i = (k + round) % count;
+            let unit = &mut units[i];
+            let start = Instant::now();
+            for _ in 0..inner[i] {
+                unit();
+            }
+            samples[i].push(start.elapsed().as_nanos() as f64 / inner[i] as f64);
+        }
+        on_round(round + 1);
+    }
+
+    samples.iter().map(|s| summarize(s)).collect()
+}
+
+/// Mean, median, standard deviation and normal-approximation 95% CI.
+fn summarize(samples: &[f64]) -> Stats {
     let mut variance = Variance::new();
     let mut median = Quantile::new(0.5);
-    for _ in 0..cfg.sample_count {
-        let start = Instant::now();
-        for _ in 0..inner {
-            unit();
-        }
-        let per_call = start.elapsed().as_nanos() as f64 / inner as f64;
-        variance.add(per_call);
-        median.add(per_call);
+    for &x in samples {
+        variance.add(x);
+        median.add(x);
     }
-
     let mean = variance.mean();
     let half = 1.96 * variance.error();
     Stats {
@@ -90,6 +115,6 @@ pub fn measure(cfg: &HarnessConfig, mut unit: impl FnMut()) -> Stats {
         stddev_ns: variance.sample_variance().sqrt(),
         ci_lower_ns: (mean - half).max(0.0),
         ci_upper_ns: mean + half,
-        samples: cfg.sample_count,
+        samples: samples.len(),
     }
 }

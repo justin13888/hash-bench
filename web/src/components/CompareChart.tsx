@@ -17,7 +17,7 @@ import {
 	formatDateTime,
 	formatValue,
 } from "../lib/format";
-import { ciBounds, metricValue } from "../lib/stats";
+import { metricValue } from "../lib/stats";
 import type {
 	AlgorithmMeta,
 	BenchmarkResult,
@@ -144,7 +144,8 @@ export default function CompareChart({
 		const all: number[] = [];
 		for (const d of devices) {
 			for (const r of d.rows.values()) {
-				all.push(metricValue(r, metric), ...ciBounds(r, metric));
+				// No whiskers are drawn here, so fit the bars only.
+				all.push(metricValue(r, metric));
 			}
 		}
 		const extent = valueAxisExtent(all, filters.logScale);

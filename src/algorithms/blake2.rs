@@ -1,74 +1,34 @@
-//! BLAKE2 family (RFC 7693).
+//! BLAKE2 (RFC 7693).
 
-use crate::registry::{always_available, Algorithm, Category, OutputBits, Runner};
-use blake2::Digest;
-use std::hint::black_box;
-
-/// Hash data using BLAKE2b512.
-fn blake2b512(data: &[u8]) {
-    let mut hasher = blake2::Blake2b512::new();
-    hasher.update(data);
-    black_box(hasher.finalize());
-}
-
-/// Hash data using BLAKE2b256.
-fn blake2b256(data: &[u8]) {
-    use blake2::digest::consts::U32;
-    let mut hasher = blake2::Blake2b::<U32>::new();
-    hasher.update(data);
-    black_box(hasher.finalize());
-}
-
-/// Hash data using BLAKE2s256.
-fn blake2s256(data: &[u8]) {
-    let mut hasher = blake2::Blake2s256::new();
-    hasher.update(data);
-    black_box(hasher.finalize());
-}
+use super::rc;
+use crate::registry::{Algorithm, Category, OutputBits};
 
 pub fn algorithms() -> Vec<Algorithm> {
+    const C: Category = Category::Cryptographic;
     vec![
-        Algorithm {
-            name: "BLAKE2b512",
-            variant: "sw",
-            crate_name: "blake2",
-            output: OutputBits::Fixed(512),
-            category: Category::Cryptographic,
-            notes: "RFC 7693; used by WireGuard, Argon2",
-            runner: Runner::SingleStream(blake2b512),
-            available: always_available,
-            keyed: false,
-            dos_resistant: false,
-            hardware_required: false,
-            hardware_features: &[],
-        },
-        Algorithm {
-            name: "BLAKE2b256",
-            variant: "sw",
-            crate_name: "blake2",
-            output: OutputBits::Fixed(256),
-            category: Category::Cryptographic,
-            notes: "RFC 7693",
-            runner: Runner::SingleStream(blake2b256),
-            available: always_available,
-            keyed: false,
-            dos_resistant: false,
-            hardware_required: false,
-            hardware_features: &[],
-        },
-        Algorithm {
-            name: "BLAKE2s256",
-            variant: "sw",
-            crate_name: "blake2",
-            output: OutputBits::Fixed(256),
-            category: Category::Cryptographic,
-            notes: "RFC 7693; used by WireGuard",
-            runner: Runner::SingleStream(blake2s256),
-            available: always_available,
-            keyed: false,
-            dos_resistant: false,
-            hardware_required: false,
-            hardware_features: &[],
-        },
+        Algorithm::new(
+            "BLAKE2b512",
+            "blake2",
+            OutputBits::Fixed(512),
+            C,
+            hash!(bytes | d | rc::<blake2::Blake2b512>(d)),
+        )
+        .notes("RFC 7693; used by WireGuard, Argon2"),
+        Algorithm::new(
+            "BLAKE2b256",
+            "blake2",
+            OutputBits::Fixed(256),
+            C,
+            hash!(bytes | d | rc::<blake2::Blake2b256>(d)),
+        )
+        .notes("RFC 7693"),
+        Algorithm::new(
+            "BLAKE2s256",
+            "blake2",
+            OutputBits::Fixed(256),
+            C,
+            hash!(bytes | d | rc::<blake2::Blake2s256>(d)),
+        )
+        .notes("RFC 7693; used by WireGuard"),
     ]
 }

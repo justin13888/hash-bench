@@ -13,3 +13,7 @@ hk.local.pkl
 
 # OS
 .DS_Store
+
+# Mobile
+mobile/ios/HashBench.xcodeproj
+mobile/ios/Sources/Info.plist

@@ -1,13 +1,17 @@
 //! Algorithm catalogue export — the single source of truth for the web
-//! dashboard's category/metadata tables. See `schema/algorithms.v3.schema.json`.
+//! dashboard's category/metadata tables. See `schema/algorithms.v4.schema.json`.
+//!
+//! The catalogue is target-independent: it lists every algorithm regardless
+//! of the host, with the HW features each implementation *may* use. Which
+//! were actually used is per-device and lives in each results report.
 
 use serde::Serialize;
 
 /// Version of the algorithms JSON format. Bump on breaking changes.
 ///
-/// v3 added structured use-case tags: `keyed`, `dos_resistant`,
-/// `hardware_required`, `hardware_features`.
-pub const SCHEMA_VERSION: u32 = 3;
+/// v4: one implementation per algorithm (no `variant`); `may_use_hw_features`,
+/// `requires`, and `crate_flags` replace the v3 hardware tags.
+pub const SCHEMA_VERSION: u32 = 4;
 
 /// The full algorithm catalogue for the enabled feature set.
 #[derive(Serialize)]
@@ -16,13 +20,10 @@ pub struct MetadataReport {
     pub algorithms: Vec<AlgorithmMeta>,
 }
 
-/// Serializable metadata for one algorithm (the [`crate::Algorithm`] fields
-/// minus the function pointer).
+/// Serializable metadata for one algorithm.
 #[derive(Serialize)]
 pub struct AlgorithmMeta {
     pub name: String,
-    /// Implementation tag — matches `ResultRow::variant` in the results JSON.
-    pub variant: String,
     #[serde(rename = "crate")]
     pub crate_name: String,
     /// Digest width in bits (the benchmarked width for XOFs).
@@ -33,15 +34,16 @@ pub struct AlgorithmMeta {
     pub category: String,
     /// Whether the algorithm parallelises a single stream internally.
     pub internally_parallel: bool,
-    /// Whether the benchmarked entry consumes a key.
+    /// Whether the benchmarked entry consumes a key/seed.
     pub keyed: bool,
     /// Whether the entry is a keyed hash with documented HashDoS hardening.
-    /// Implies `keyed = true`.
     pub dos_resistant: bool,
-    /// Whether this variant requires a specific ISA feature to run.
-    pub hardware_required: bool,
-    /// ISA feature labels this variant relies on (empty for `sw`).
-    pub hardware_features: Vec<String>,
+    /// Dedicated ISA features the implementation may dispatch to.
+    pub may_use_hw_features: Vec<String>,
+    /// Compile-time requirement, if the crate cannot build on every target.
+    pub requires: Option<String>,
+    /// Crate health flags: `"stale"`, `"low-adoption"`.
+    pub crate_flags: Vec<String>,
     pub notes: String,
 }
 
@@ -51,7 +53,6 @@ pub fn metadata_report() -> MetadataReport {
         .into_iter()
         .map(|a| AlgorithmMeta {
             name: a.name.to_string(),
-            variant: a.variant.to_string(),
             crate_name: a.crate_name.to_string(),
             output_bits: a.output.bits(),
             output_kind: a.output.kind().to_string(),
@@ -59,8 +60,13 @@ pub fn metadata_report() -> MetadataReport {
             internally_parallel: a.internally_parallel(),
             keyed: a.keyed,
             dos_resistant: a.dos_resistant,
-            hardware_required: a.hardware_required,
-            hardware_features: a.hardware_features.iter().map(|s| s.to_string()).collect(),
+            may_use_hw_features: a.hw_features.iter().map(|f| f.label.to_string()).collect(),
+            requires: a.requires.map(str::to_string),
+            crate_flags: a
+                .crate_flags
+                .iter()
+                .map(|f| f.as_str().to_string())
+                .collect(),
             notes: a.notes.to_string(),
         })
         .collect();

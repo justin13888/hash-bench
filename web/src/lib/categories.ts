@@ -1,6 +1,6 @@
-// Algorithm categories are no longer hardcoded here — they are derived from the
-// Rust registry (see `hash-bench metadata` → `src/data/algorithms.json`) and
-// delivered to the app inside `benchmarks.json` as `ReportData.categories`.
+// Algorithm categories are not hardcoded here — they are derived from the Rust
+// registry (see `hash-bench metadata` → `src/data/algorithms.json`) and
+// delivered to the app inside `benchmarks.json` as `ReportData.algorithms`.
 
 export const CRYPTO_COLOR = "#4361ee";
 export const NONCRYPTO_COLOR = "#2ec4b6";

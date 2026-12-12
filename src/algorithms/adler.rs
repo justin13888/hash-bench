@@ -1,28 +1,16 @@
-//! Adler32 — checksum used by zlib/gzip.
+//! Adler-32 via `simd-adler32` (SIMD; ~6× faster than `adler2` in our bake-off).
 
-use crate::registry::{always_available, Algorithm, Category, OutputBits, Runner};
-use std::hint::black_box;
-
-/// Hash data using Adler32.
-fn adler32(data: &[u8]) {
-    let mut hasher = adler::Adler32::new();
-    hasher.write_slice(data);
-    black_box(hasher.checksum());
-}
+use crate::registry::{Algorithm, Category, OutputBits};
 
 pub fn algorithms() -> Vec<Algorithm> {
-    vec![Algorithm {
-        name: "Adler32",
-        variant: "sw",
-        crate_name: "adler",
-        output: OutputBits::Fixed(32),
-        category: Category::NonCryptographic,
-        notes: "Checksum used by zlib/gzip — included for reference",
-        runner: Runner::SingleStream(adler32),
-        available: always_available,
-        keyed: false,
-        dos_resistant: false,
-        hardware_required: false,
-        hardware_features: &[],
-    }]
+    vec![
+        Algorithm::new(
+            "Adler32",
+            "simd-adler32",
+            OutputBits::Fixed(32),
+            Category::NonCryptographic,
+            hash!(int | d | simd_adler32::adler32(&d)),
+        )
+        .notes("Checksum used by zlib — included for reference"),
+    ]
 }

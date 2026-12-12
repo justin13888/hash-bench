@@ -1,19 +1,23 @@
 import { useMemo } from "react";
 import { applyFilters } from "../lib/filter";
-import { algoKey, displayName, formatBytes } from "../lib/format";
+import { crateLabel, formatBytes } from "../lib/format";
 import { adjacencyTierRanks } from "../lib/stats";
-import type { AlgorithmMeta, BenchmarkResult, FilterState } from "../types";
+import type {
+	AlgorithmMeta,
+	BenchmarkResult,
+	FilterState,
+	PlatformInfo,
+} from "../types";
+import { CrateFlagMarker } from "./ImplInfo";
 
 interface Props {
 	benchmarks: BenchmarkResult[];
 	algorithms: Record<string, AlgorithmMeta>;
-	platformMap: Map<string, string>;
+	platforms: Map<string, PlatformInfo>;
 	filters: FilterState;
 }
 
 interface Cell {
-	platform: string;
-	platformLabel: string;
 	threads: number;
 	size: string;
 	sizeBytes: number;
@@ -21,7 +25,7 @@ interface Cell {
 }
 
 /**
- * One row per (platform, size, threads) coordinate. Each row lists the
+ * One row per (threads, size) coordinate on the selected device. Each row lists the
  * tier-1 algorithm(s) by throughput — rows whose 95% CIs overlap with the
  * top mean are considered tied and shown together. Below the table, a
  * "covering set" callout lists the minimum unique set of algorithms that
@@ -33,26 +37,28 @@ interface Cell {
 export default function WinnersSummary({
 	benchmarks,
 	algorithms,
-	platformMap,
+	platforms,
 	filters,
 }: Props) {
+	const platform = platforms.get(filters.platform);
+
 	const cells: Cell[] = useMemo(() => {
-		// Sweep threads + size; keep platform + algorithm-slice filters.
-		const rows = applyFilters(benchmarks, algorithms, filters, {
+		// Sweep threads + size; keep device + algorithm-slice filters.
+		const rows = applyFilters(benchmarks, algorithms, platforms, filters, {
 			threads: false,
 			size: false,
 		});
 
 		const buckets = new Map<string, BenchmarkResult[]>();
 		for (const b of rows) {
-			const key = `${b.platform}|${b.threads}|${b.size_bytes}|${b.size}`;
+			const key = `${b.threads}|${b.size_bytes}|${b.size}`;
 			if (!buckets.has(key)) buckets.set(key, []);
 			buckets.get(key)?.push(b);
 		}
 
 		const out: Cell[] = [];
 		for (const [key, rows] of buckets) {
-			const [platform, threadsStr, sizeBytesStr, size] = key.split("|");
+			const [threadsStr, sizeBytesStr, size] = key.split("|");
 			if (rows.length === 0) continue;
 			const sorted = [...rows].sort(
 				(a, b) => b.throughput_bps - a.throughput_bps,
@@ -60,8 +66,6 @@ export default function WinnersSummary({
 			const tiers = adjacencyTierRanks(sorted, "throughput");
 			const winners = sorted.filter((_, i) => tiers[i] === 1);
 			out.push({
-				platform,
-				platformLabel: platformMap.get(platform) ?? platform,
 				threads: Number(threadsStr),
 				size,
 				sizeBytes: Number(sizeBytesStr),
@@ -69,20 +73,15 @@ export default function WinnersSummary({
 			});
 		}
 
-		out.sort(
-			(a, b) =>
-				a.platformLabel.localeCompare(b.platformLabel) ||
-				a.threads - b.threads ||
-				a.sizeBytes - b.sizeBytes,
-		);
+		out.sort((a, b) => a.threads - b.threads || a.sizeBytes - b.sizeBytes);
 		return out;
-	}, [benchmarks, algorithms, filters, platformMap]);
+	}, [benchmarks, algorithms, platforms, filters]);
 
 	const coveringSet = useMemo(() => {
 		const set = new Set<string>();
 		for (const c of cells) {
 			for (const w of c.winners) {
-				set.add(algoKey(w.algorithm, w.variant));
+				set.add(w.algorithm);
 			}
 		}
 		return [...set].sort();
@@ -104,7 +103,6 @@ export default function WinnersSummary({
 				<table className="w-full text-sm">
 					<thead>
 						<tr>
-							<Th>Platform</Th>
 							<Th numeric>Threads</Th>
 							<Th>Size</Th>
 							<Th>Tier-1 algorithm(s)</Th>
@@ -116,10 +114,9 @@ export default function WinnersSummary({
 							const top = c.winners[0];
 							return (
 								<tr
-									key={`${c.platform}|${c.threads}|${c.size}`}
+									key={`${c.threads}|${c.size}`}
 									className="border-t border-gray-200 dark:border-gray-800"
 								>
-									<td className="px-3 py-2">{c.platformLabel}</td>
 									<td className="px-3 py-2 text-right tabular-nums">
 										{c.threads}
 									</td>
@@ -127,19 +124,28 @@ export default function WinnersSummary({
 									<td className="px-3 py-2">
 										<div className="flex flex-wrap gap-1">
 											{c.winners.map((w) => {
-												const meta =
-													algorithms[algoKey(w.algorithm, w.variant)];
+												const meta = algorithms[w.algorithm];
 												const cat = meta?.category ?? "unknown";
+												const crate = crateLabel(
+													platform?.algorithms[w.algorithm],
+												);
 												return (
 													<span
-														key={`${w.algorithm}|${w.variant}`}
+														key={w.algorithm}
+														title={crate ?? undefined}
 														className={`rounded px-1.5 py-0.5 text-xs font-medium ${
 															cat === "cryptographic"
 																? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
 																: "bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400"
 														}`}
 													>
-														{displayName(w.algorithm, w.variant)}
+														{w.algorithm}
+														{crate && (
+															<span className="ml-1 font-normal opacity-70">
+																{crate}
+															</span>
+														)}
+														<CrateFlagMarker meta={meta} />
 													</span>
 												);
 											})}
@@ -161,21 +167,19 @@ export default function WinnersSummary({
 					{coveringSet.length === 1 ? "" : "s"}):
 				</p>
 				<div className="flex flex-wrap gap-1">
-					{coveringSet.map((k) => {
-						const [algo, variant] = k.split("|");
-						return (
-							<code
-								key={k}
-								className="rounded bg-gray-200 px-1.5 py-0.5 text-xs dark:bg-gray-800"
-							>
-								{displayName(algo, variant)}
-							</code>
-						);
-					})}
+					{coveringSet.map((k) => (
+						<code
+							key={k}
+							className="rounded bg-gray-200 px-1.5 py-0.5 text-xs dark:bg-gray-800"
+						>
+							{k}
+						</code>
+					))}
 				</div>
 				<p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
 					Minimum unique set of algorithms that tier-1 (statistical ties
-					included) in at least one (platform, threads, size) coordinate above.
+					included) in at least one (threads, size) coordinate above on{" "}
+					{platform?.display_name ?? filters.platform}.
 				</p>
 			</div>
 		</div>

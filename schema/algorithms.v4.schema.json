@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hash.justinchung.net/schema/algorithms.v4.schema.json",
+  "title": "hash-bench algorithm catalogue (v4)",
+  "description": "Target-independent catalogue emitted by `hash-bench metadata`; one implementation per algorithm.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "algorithms"],
+  "properties": {
+    "schema_version": { "const": 4 },
+    "algorithms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "crate",
+          "output_bits",
+          "output_kind",
+          "category",
+          "internally_parallel",
+          "keyed",
+          "dos_resistant",
+          "may_use_hw_features",
+          "requires",
+          "crate_flags",
+          "notes"
+        ],
+        "properties": {
+          "name": { "type": "string" },
+          "crate": { "type": "string" },
+          "output_bits": { "type": "integer", "minimum": 1 },
+          "output_kind": { "enum": ["fixed", "xof"] },
+          "category": { "enum": ["cryptographic", "non-cryptographic"] },
+          "internally_parallel": { "type": "boolean" },
+          "keyed": { "type": "boolean" },
+          "dos_resistant": { "type": "boolean" },
+          "may_use_hw_features": { "type": "array", "items": { "type": "string" } },
+          "requires": { "type": ["string", "null"] },
+          "crate_flags": { "type": "array", "items": { "enum": ["stale", "low-adoption"] } },
+          "notes": { "type": "string" }
+        }
+      }
+    }
+  }
+}

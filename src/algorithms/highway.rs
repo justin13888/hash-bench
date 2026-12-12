@@ -1,69 +1,49 @@
 //! HighwayHash.
 
-use crate::registry::{always_available, Algorithm, Category, OutputBits, Runner};
-use std::hint::black_box;
+use crate::registry::{Algorithm, Category, OutputBits};
+use highway::{HighwayHash, HighwayHasher};
 
-/// Hash data using HighwayHash-64.
-fn highway64(data: &[u8]) {
-    use highway::HighwayHash;
-    black_box(highway::HighwayHasher::default().hash64(data));
-}
-
-/// Hash data using HighwayHash-128.
-fn highway128(data: &[u8]) {
-    use highway::HighwayHash;
-    black_box(highway::HighwayHasher::default().hash128(data));
-}
-
-/// Hash data using HighwayHash-256.
-fn highway256(data: &[u8]) {
-    use highway::HighwayHash;
-    black_box(highway::HighwayHasher::default().hash256(data));
+fn h256(d: &[u8]) -> [u8; 32] {
+    let w = HighwayHasher::default().hash256(d);
+    let mut out = [0u8; 32];
+    for (i, x) in w.iter().enumerate() {
+        out[i * 8..i * 8 + 8].copy_from_slice(&x.to_be_bytes());
+    }
+    out
 }
 
 pub fn algorithms() -> Vec<Algorithm> {
+    const NC: Category = Category::NonCryptographic;
     vec![
-        Algorithm {
-            name: "HighwayHash-64",
-            variant: "sw",
-            crate_name: "highway",
-            output: OutputBits::Fixed(64),
-            category: Category::NonCryptographic,
-            notes: "Google; SipHash alternative",
-            runner: Runner::SingleStream(highway64),
-            available: always_available,
-            keyed: true,
-            dos_resistant: true,
-            hardware_required: false,
-            hardware_features: &[],
-        },
-        Algorithm {
-            name: "HighwayHash-128",
-            variant: "sw",
-            crate_name: "highway",
-            output: OutputBits::Fixed(128),
-            category: Category::NonCryptographic,
-            notes: "",
-            runner: Runner::SingleStream(highway128),
-            available: always_available,
-            keyed: true,
-            dos_resistant: true,
-            hardware_required: false,
-            hardware_features: &[],
-        },
-        Algorithm {
-            name: "HighwayHash-256",
-            variant: "sw",
-            crate_name: "highway",
-            output: OutputBits::Fixed(256),
-            category: Category::NonCryptographic,
-            notes: "",
-            runner: Runner::SingleStream(highway256),
-            available: always_available,
-            keyed: true,
-            dos_resistant: true,
-            hardware_required: false,
-            hardware_features: &[],
-        },
+        Algorithm::new(
+            "HighwayHash-64",
+            "highway",
+            OutputBits::Fixed(64),
+            NC,
+            hash!(int | d | HighwayHasher::default().hash64(d)),
+        )
+        .keyed(true)
+        .notes("Google; SipHash alternative"),
+        Algorithm::new(
+            "HighwayHash-128",
+            "highway",
+            OutputBits::Fixed(128),
+            NC,
+            hash!(
+                int | d | {
+                    let [a, b] = HighwayHasher::default().hash128(d);
+                    (u128::from(a) << 64) | u128::from(b)
+                }
+            ),
+        )
+        .keyed(true),
+        Algorithm::new(
+            "HighwayHash-256",
+            "highway",
+            OutputBits::Fixed(256),
+            NC,
+            hash!(bytes | d | h256(d)),
+        )
+        .keyed(true),
     ]
 }

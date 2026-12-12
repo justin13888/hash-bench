@@ -1,78 +1,33 @@
-//! aHash — Rust `hashbrown` default hasher.
-//!
-//! The AES-vs-fallback selection is **compile-time**: `ahash::AHasher`
-//! re-exports `aes_hash::AHasher` when the binary is built with
-//! `cfg(target_feature = "aes")` (on x86 / aarch64), otherwise it re-exports
-//! `fallback_hash::AHasher` (pure-Rust). The fallback module is private to the
-//! `ahash` crate so the two implementations cannot coexist in a single build
-//! without forking the crate, which is out of scope.
-//!
-//! Variant tagging mirrors that selection: `[aes-ext]` when AES is on,
-//! `[sw]` when not, so the dashboard reflects what actually ran.
+//! aHash. The AES-vs-fallback selection is **compile-time** (decided by the
+//! crate's build script): the AES hasher is used only on x86/x86_64 built
+//! with `target_feature = "aes"`. On aarch64 it additionally needs the
+//! nightly-only `nightly-arm-aes` feature, so on stable Rust — every Apple
+//! Silicon Mac and phone here — AHash runs its portable fallback. Digests
+//! differ between the two paths.
 
-use crate::registry::{always_available, Algorithm, Category, OutputBits, Runner};
-use std::hash::Hasher;
-use std::hint::black_box;
+use super::cpu::AES_NI_STATIC;
+use super::std_hasher;
+use crate::registry::{Algorithm, Category, OutputBits};
+use std::hash::BuildHasher;
 
-/// Hash data using AHash.
-fn ahash(data: &[u8]) {
-    let mut hasher = ahash::AHasher::default();
-    hasher.write(data);
-    black_box(hasher.finish());
-}
-
-#[cfg(all(
-    any(target_arch = "x86", target_arch = "x86_64"),
-    target_feature = "aes",
-))]
-const VARIANT: &str = "aes-ext";
-#[cfg(all(target_arch = "aarch64", target_feature = "aes"))]
-const VARIANT: &str = "aes-ext";
-#[cfg(not(all(
-    any(target_arch = "x86", target_arch = "x86_64", target_arch = "aarch64"),
-    target_feature = "aes",
-)))]
-const VARIANT: &str = "sw";
-
-#[cfg(all(
-    any(target_arch = "x86", target_arch = "x86_64"),
-    target_feature = "aes",
-))]
-const HW_REQUIRED: bool = true;
-#[cfg(all(target_arch = "aarch64", target_feature = "aes"))]
-const HW_REQUIRED: bool = true;
-#[cfg(not(all(
-    any(target_arch = "x86", target_arch = "x86_64", target_arch = "aarch64"),
-    target_feature = "aes",
-)))]
-const HW_REQUIRED: bool = false;
-
-#[cfg(all(
-    any(target_arch = "x86", target_arch = "x86_64"),
-    target_feature = "aes",
-))]
-const HW_FEATURES: &[&str] = &["aes-ni"];
-#[cfg(all(target_arch = "aarch64", target_feature = "aes"))]
-const HW_FEATURES: &[&str] = &["armv8-aes"];
-#[cfg(not(all(
-    any(target_arch = "x86", target_arch = "x86_64", target_arch = "aarch64"),
-    target_feature = "aes",
-)))]
-const HW_FEATURES: &[&str] = &[];
+/// Fixed keys: `AHasher::default()` draws random keys per process when `std`
+/// is enabled, which would make digests non-reproducible.
+const STATE: ahash::RandomState = ahash::RandomState::with_seeds(1, 2, 3, 4);
 
 pub fn algorithms() -> Vec<Algorithm> {
-    vec![Algorithm {
-        name: "AHash",
-        variant: VARIANT,
-        crate_name: "ahash",
-        output: OutputBits::Fixed(64),
-        category: Category::NonCryptographic,
-        notes: "Rust hashbrown default; AES-NI / ARMv8 AES when target_feature=\"aes\"",
-        runner: Runner::SingleStream(ahash),
-        available: always_available,
-        keyed: true,
-        dos_resistant: true,
-        hardware_required: HW_REQUIRED,
-        hardware_features: HW_FEATURES,
-    }]
+    vec![
+        Algorithm::new(
+            "AHash",
+            "ahash",
+            OutputBits::Fixed(64),
+            Category::NonCryptographic,
+            hash!(int | d | std_hasher(STATE.build_hasher(), d)),
+        )
+        .keyed(true)
+        .hw(&[AES_NI_STATIC])
+        .notes(
+            "AES rounds on x86 built with target_feature=\"aes\"; portable fallback elsewhere \
+             (incl. all aarch64 on stable Rust)",
+        ),
+    ]
 }

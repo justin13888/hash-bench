@@ -1,52 +1,27 @@
-//! Streebog — Russian standard (GOST R 34.11-2012).
+//! Streebog (GOST R 34.11-2012).
 
-use crate::registry::{always_available, Algorithm, Category, OutputBits, Runner};
-use std::hint::black_box;
-use streebog::Digest;
-
-/// Hash data using Streebog-256.
-fn streebog256(data: &[u8]) {
-    let mut hasher = streebog::Streebog256::new();
-    hasher.update(data);
-    black_box(hasher.finalize());
-}
-
-/// Hash data using Streebog-512.
-fn streebog512(data: &[u8]) {
-    let mut hasher = streebog::Streebog512::new();
-    hasher.update(data);
-    black_box(hasher.finalize());
-}
+use super::rc;
+use crate::registry::{Algorithm, Category, OutputBits};
 
 pub fn algorithms() -> Vec<Algorithm> {
+    const C: Category = Category::Cryptographic;
+    const N: &str = "Russian standard (GOST R 34.11-2012)";
     vec![
-        Algorithm {
-            name: "Streebog-256",
-            variant: "sw",
-            crate_name: "streebog",
-            output: OutputBits::Fixed(256),
-            category: Category::Cryptographic,
-            notes: "Russian standard (GOST R 34.11-2012)",
-            runner: Runner::SingleStream(streebog256),
-            available: always_available,
-            keyed: false,
-            dos_resistant: false,
-            hardware_required: false,
-            hardware_features: &[],
-        },
-        Algorithm {
-            name: "Streebog-512",
-            variant: "sw",
-            crate_name: "streebog",
-            output: OutputBits::Fixed(512),
-            category: Category::Cryptographic,
-            notes: "Russian standard (GOST R 34.11-2012)",
-            runner: Runner::SingleStream(streebog512),
-            available: always_available,
-            keyed: false,
-            dos_resistant: false,
-            hardware_required: false,
-            hardware_features: &[],
-        },
+        Algorithm::new(
+            "Streebog-256",
+            "streebog",
+            OutputBits::Fixed(256),
+            C,
+            hash!(bytes | d | rc::<streebog::Streebog256>(d)),
+        )
+        .notes(N),
+        Algorithm::new(
+            "Streebog-512",
+            "streebog",
+            OutputBits::Fixed(512),
+            C,
+            hash!(bytes | d | rc::<streebog::Streebog512>(d)),
+        )
+        .notes(N),
     ]
 }

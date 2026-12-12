@@ -9,8 +9,18 @@ import { CanvasRenderer } from "echarts/renderers";
 import ReactEChartsCore from "echarts-for-react/lib/core";
 import { useMemo } from "react";
 import { applyFilters } from "../lib/filter";
-import { algoKey, displayName, formatBytes, formatNs } from "../lib/format";
-import type { AlgorithmMeta, BenchmarkResult, FilterState } from "../types";
+import {
+	escapeHtml,
+	formatBytes,
+	formatNs,
+	implTooltipHtml,
+} from "../lib/format";
+import type {
+	AlgorithmMeta,
+	BenchmarkResult,
+	FilterState,
+	PlatformInfo,
+} from "../types";
 
 echarts.use([
 	HeatmapChart,
@@ -23,11 +33,12 @@ echarts.use([
 interface Props {
 	benchmarks: BenchmarkResult[];
 	algorithms: Record<string, AlgorithmMeta>;
+	platforms: Map<string, PlatformInfo>;
 	filters: FilterState;
 }
 
 /**
- * Heatmap of algorithm × input-size for one platform at the selected thread
+ * Heatmap of algorithm × input-size for the selected device at the selected thread
  * count. The `size` filter is intentionally ignored: this view sweeps size
  * internally so a user can see whether the best algorithm at 64 B remains
  * best at 100 MiB.
@@ -35,24 +46,24 @@ interface Props {
 export default function WinnersHeatmap({
 	benchmarks,
 	algorithms,
+	platforms,
 	filters,
 }: Props) {
 	const option = useMemo(() => {
-		// Single platform only — heatmap conflates platforms otherwise.
-		const platform = [...filters.selectedPlatforms][0];
+		const platform = platforms.get(filters.platform);
 		if (!platform) return null;
 
-		// Sweep size; keep platform + threads + algorithm-slice filters.
-		const rows = applyFilters(benchmarks, algorithms, filters, {
+		// Sweep size; keep device + threads + algorithm-slice filters.
+		const rows = applyFilters(benchmarks, algorithms, platforms, filters, {
 			size: false,
-		}).filter((b) => b.platform === platform);
+		});
 		if (rows.length === 0) return null;
 
 		// Algorithm keys and sizes encountered.
 		const algoKeysSet = new Set<string>();
 		const sizesMap = new Map<string, number>();
 		for (const r of rows) {
-			algoKeysSet.add(algoKey(r.algorithm, r.variant));
+			algoKeysSet.add(r.algorithm);
 			sizesMap.set(r.size, r.size_bytes);
 		}
 		const sizes = [...sizesMap.entries()]
@@ -65,7 +76,7 @@ export default function WinnersHeatmap({
 		const avgByAlgo = new Map<string, number>();
 		for (const k of algoKeys) {
 			const vals = rows
-				.filter((r) => algoKey(r.algorithm, r.variant) === k)
+				.filter((r) => r.algorithm === k)
 				.map((r) => r.throughput_bps);
 			avgByAlgo.set(
 				k,
@@ -78,7 +89,7 @@ export default function WinnersHeatmap({
 		const data: Array<[number, number, number]> = [];
 		const byCoord = new Map<string, BenchmarkResult>();
 		for (const r of rows) {
-			byCoord.set(`${algoKey(r.algorithm, r.variant)}|${r.size}`, r);
+			byCoord.set(`${r.algorithm}|${r.size}`, r);
 		}
 		for (let y = 0; y < algoKeys.length; y++) {
 			for (let x = 0; x < sizes.length; x++) {
@@ -93,17 +104,19 @@ export default function WinnersHeatmap({
 			tooltip: {
 				formatter: (p: { value: [number, number, number] }) => {
 					const [xIdx, yIdx, val] = p.value;
-					const key = algoKeys[yIdx];
-					const [algo, variant] = key.split("|");
+					const algo = algoKeys[yIdx];
 					const size = sizes[xIdx];
-					const row = byCoord.get(`${key}|${size}`);
+					const row = byCoord.get(`${algo}|${size}`);
 					if (!row) return "";
-					return (
-						`<b>${displayName(algo, variant)}</b><br/>` +
-						`Size: ${size}<br/>` +
-						`Throughput: ${formatBytes(val)}<br/>` +
-						`Mean latency: ${formatNs(row.mean_ns)}`
-					);
+					return [
+						`<b>${escapeHtml(algo)}</b> <span style="opacity:.7">on ${escapeHtml(platform.display_name)}</span>`,
+						implTooltipHtml(algorithms[algo], platform.algorithms[algo]),
+						`Size: ${size} · ${row.threads} thread${row.threads === 1 ? "" : "s"}`,
+						`Throughput: ${formatBytes(val)}`,
+						`Mean latency: ${formatNs(row.mean_ns)}`,
+					]
+						.filter(Boolean)
+						.join("<br/>");
 				},
 			},
 			grid: { left: 180, right: 100, top: 30, bottom: 50 },
@@ -117,10 +130,7 @@ export default function WinnersHeatmap({
 			},
 			yAxis: {
 				type: "category" as const,
-				data: algoKeys.map((k) => {
-					const [algo, variant] = k.split("|");
-					return displayName(algo, variant);
-				}),
+				data: algoKeys,
 				axisLabel: { fontSize: 11 },
 			},
 			visualMap: {
@@ -150,13 +160,13 @@ export default function WinnersHeatmap({
 			],
 			animation: false,
 		};
-	}, [benchmarks, algorithms, filters]);
+	}, [benchmarks, algorithms, platforms, filters]);
 
 	if (!option) {
 		return (
 			<div className="mb-4 flex h-48 items-center justify-center rounded-lg border border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900">
 				<p className="text-gray-400">
-					Heatmap is for a single platform — select one.
+					No data for the selected device and thread count.
 				</p>
 			</div>
 		);

@@ -27,7 +27,7 @@ hooks {
     steps {
       ...linters
       ["cargo_test"] = (Builtins.cargo_test) {
-        check = "cargo test --manifest-path {{workspace_indicator}} --all-features --release"
+        check = "cargo test --manifest-path {{workspace_indicator}} --all-features"
         depends = "cargo_clippy"
       }
     }

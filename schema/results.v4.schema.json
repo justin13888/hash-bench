@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hash.justinchung.net/schema/results.v4.schema.json",
+  "title": "hash-bench results report (v4)",
+  "description": "One benchmark run on one device. Produced by `hash-bench run`; checked for provenance, comparability and completeness by `hash-bench verify`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "methodology_version",
+    "started_at_unix_ms",
+    "finished_at_unix_ms",
+    "build",
+    "platform",
+    "config",
+    "algorithms",
+    "results"
+  ],
+  "properties": {
+    "schema_version": { "const": 4 },
+    "methodology_version": { "type": "integer", "minimum": 1 },
+    "started_at_unix_ms": { "type": "integer", "minimum": 0 },
+    "finished_at_unix_ms": { "type": "integer", "minimum": 0 },
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["git_commit", "git_dirty", "rustc", "target", "profile", "rustflags", "target_features"],
+      "properties": {
+        "git_commit": { "type": "string", "pattern": "^([0-9a-f]{40}|unknown)$" },
+        "git_dirty": { "type": "boolean" },
+        "rustc": { "type": "string" },
+        "target": { "type": "string" },
+        "profile": { "type": "string" },
+        "rustflags": { "type": "string" },
+        "target_features": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "platform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "cpu_model", "physical_cores", "logical_cores", "os", "arch"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$" },
+        "device_model": { "type": ["string", "null"] },
+        "cpu_model": { "type": ["string", "null"] },
+        "physical_cores": { "type": "integer", "minimum": 1 },
+        "logical_cores": { "type": "integer", "minimum": 1 },
+        "os": { "type": "string" },
+        "os_version": { "type": ["string", "null"] },
+        "arch": { "type": "string" }
+      }
+    },
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sizes_bytes", "concurrency_levels", "warmup_ms", "sample_count"],
+      "properties": {
+        "sizes_bytes": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": 0 } },
+        "concurrency_levels": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": 1 } },
+        "warmup_ms": { "type": "integer", "minimum": 0 },
+        "sample_count": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "algorithms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "crate", "crate_version", "hw_features_used"],
+        "properties": {
+          "name": { "type": "string" },
+          "crate": { "type": "string" },
+          "crate_version": { "type": "string" },
+          "hw_features_used": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "algorithm",
+          "size_bytes",
+          "threads",
+          "mean_ns",
+          "median_ns",
+          "stddev_ns",
+          "ci_lower_ns",
+          "ci_upper_ns",
+          "bytes_per_unit",
+          "throughput_bps",
+          "samples"
+        ],
+        "properties": {
+          "algorithm": { "type": "string" },
+          "size_bytes": { "type": "integer", "minimum": 0 },
+          "threads": { "type": "integer", "minimum": 1 },
+          "mean_ns": { "type": "number", "minimum": 0 },
+          "median_ns": { "type": "number", "minimum": 0 },
+          "stddev_ns": { "type": "number", "minimum": 0 },
+          "ci_lower_ns": { "type": "number", "minimum": 0 },
+          "ci_upper_ns": { "type": "number", "minimum": 0 },
+          "bytes_per_unit": { "type": "integer", "minimum": 0 },
+          "throughput_bps": { "type": "number", "minimum": 0 },
+          "samples": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["algorithm", "reason"],
+        "properties": {
+          "algorithm": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      }
+    }
+  }
+}

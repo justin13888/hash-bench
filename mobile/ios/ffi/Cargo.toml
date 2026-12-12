@@ -1,0 +1,13 @@
+[package]
+name = "hash-bench-ios-ffi"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Static library exposing the hash-bench CLI to the iOS runner app"
+
+[lib]
+crate-type = ["staticlib"]
+path = "src/lib.rs"
+
+[dependencies]
+hash-bench = { path = "../../.." }

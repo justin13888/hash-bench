@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type {
 	CategoryFilter,
+	CompareThreadsMode,
 	FilterState,
 	HwAccelFilter,
 	Metric,
@@ -14,47 +15,49 @@ const VIEWS: Array<[ViewKind, string]> = [
 	["bar", "Bar"],
 	["heatmap", "Heatmap"],
 	["threads-line", "Thread scaling"],
-	["hw-vs-sw", "HW vs SW"],
 	["winners-summary", "Winners summary"],
+	["compare", "Compare devices"],
 ];
+
+const LABEL =
+	"text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400";
+const SELECT =
+	"rounded border border-gray-300 bg-white px-2 py-1.5 text-sm dark:border-gray-700 dark:bg-gray-800";
 
 interface Props {
 	platforms: PlatformInfo[];
 	filters: FilterState;
-	allThreadCounts: number[];
-	allSizes: string[];
-	allVariants: string[];
+	/** Thread counts benchmarked on the selected device. */
+	threadCounts: number[];
+	/** Sizes available for the current view (device, or compared devices). */
+	sizes: string[];
 	allOutputBits: number[];
 	onFilterChange: <K extends keyof FilterState>(
 		key: K,
 		value: FilterState[K],
 	) => void;
-	onPlatformToggle: (id: string) => void;
+	onPlatformSelect: (id: string) => void;
+	onComparePlatformToggle: (id: string) => void;
 }
 
 export default function Controls({
 	platforms,
 	filters,
-	allThreadCounts,
-	allSizes,
-	allVariants,
+	threadCounts,
+	sizes,
 	allOutputBits,
 	onFilterChange,
-	onPlatformToggle,
+	onPlatformSelect,
+	onComparePlatformToggle,
 }: Props) {
 	const [advancedOpen, setAdvancedOpen] = useState(false);
+	const comparing = filters.view === "compare";
 
-	const toggleSetItem = <T extends string | number>(
-		key: "variants" | "outputBits",
-		set: Set<T>,
-		value: T,
-	) => {
-		const next = new Set(set);
-		if (next.has(value)) next.delete(value);
-		else next.add(value);
-		// FilterState fields here are typed Set<string>|Set<number>; the runtime
-		// container is just a Set.
-		onFilterChange(key, next as unknown as FilterState[typeof key]);
+	const toggleOutputBits = (bits: number) => {
+		const next = new Set(filters.outputBits);
+		if (next.has(bits)) next.delete(bits);
+		else next.add(bits);
+		onFilterChange("outputBits", next);
 	};
 
 	return (
@@ -78,52 +81,85 @@ export default function Controls({
 			</div>
 
 			<div className="flex flex-wrap items-end gap-4">
-				{/* Platforms */}
-				<div className="flex flex-col gap-1">
-					<span className="text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">
-						Platforms
-					</span>
-					<div className="flex flex-wrap gap-3">
-						{platforms.map((p) => (
-							<label
-								key={p.id}
-								className="flex cursor-pointer items-center gap-1.5 text-sm"
-							>
-								<input
-									type="checkbox"
-									checked={filters.selectedPlatforms.has(p.id)}
-									onChange={() => onPlatformToggle(p.id)}
-									className="accent-blue-500"
-								/>
-								{p.display_name}
-							</label>
-						))}
-					</div>
-				</div>
+				{comparing ? (
+					<>
+						{/* Devices to compare (≥2) */}
+						<div className="flex flex-col gap-1">
+							<span className={LABEL}>Devices to compare</span>
+							<div className="flex flex-wrap gap-3">
+								{platforms.map((p) => (
+									<label
+										key={p.id}
+										className="flex cursor-pointer items-center gap-1.5 text-sm"
+									>
+										<input
+											type="checkbox"
+											checked={filters.comparePlatforms.has(p.id)}
+											onChange={() => onComparePlatformToggle(p.id)}
+											className="accent-blue-500"
+										/>
+										{p.display_name}
+									</label>
+								))}
+							</div>
+						</div>
 
-				{/* Thread Count */}
-				<div className="flex flex-col gap-1">
-					<label
-						htmlFor="filter-threads"
-						className="text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400"
-					>
-						Threads
-					</label>
-					<select
-						id="filter-threads"
-						value={filters.threadCount}
-						onChange={(e) =>
-							onFilterChange("threadCount", parseInt(e.target.value, 10))
-						}
-						className="rounded border border-gray-300 bg-white px-2 py-1.5 text-sm dark:border-gray-700 dark:bg-gray-800"
-					>
-						{allThreadCounts.map((t) => (
-							<option key={t} value={t}>
-								{t}-threaded
-							</option>
-						))}
-					</select>
-				</div>
+						{/* Threads mode */}
+						<TernaryGroup
+							label="Threads"
+							value={filters.compareThreads}
+							options={[
+								["single", "1 thread"],
+								["max", "All cores"],
+							]}
+							onChange={(v) =>
+								onFilterChange("compareThreads", v as CompareThreadsMode)
+							}
+						/>
+					</>
+				) : (
+					<>
+						{/* Device — every non-compare view shows exactly one */}
+						<div className="flex flex-col gap-1">
+							<label htmlFor="filter-device" className={LABEL}>
+								Device
+							</label>
+							<select
+								id="filter-device"
+								value={filters.platform}
+								onChange={(e) => onPlatformSelect(e.target.value)}
+								className={SELECT}
+							>
+								{platforms.map((p) => (
+									<option key={p.id} value={p.id}>
+										{p.display_name}
+									</option>
+								))}
+							</select>
+						</div>
+
+						{/* Thread Count */}
+						<div className="flex flex-col gap-1">
+							<label htmlFor="filter-threads" className={LABEL}>
+								Threads
+							</label>
+							<select
+								id="filter-threads"
+								value={filters.threadCount}
+								onChange={(e) =>
+									onFilterChange("threadCount", parseInt(e.target.value, 10))
+								}
+								className={SELECT}
+							>
+								{threadCounts.map((t) => (
+									<option key={t} value={t}>
+										{t}-threaded
+									</option>
+								))}
+							</select>
+						</div>
+					</>
+				)}
 
 				{/* Data Size */}
 				<div className="flex flex-col gap-1">
@@ -139,7 +175,7 @@ export default function Controls({
 						onChange={(e) => onFilterChange("size", e.target.value)}
 						className="rounded border border-gray-300 bg-white px-2 py-1.5 text-sm dark:border-gray-700 dark:bg-gray-800"
 					>
-						{allSizes.map((s) => (
+						{sizes.map((s) => (
 							<option key={s} value={s}>
 								{s}
 							</option>
@@ -228,43 +264,18 @@ export default function Controls({
 
 				{advancedOpen && (
 					<div className="mt-3 flex flex-wrap items-start gap-4">
-						{/* Variants */}
-						<div className="flex flex-col gap-1">
-							<span className="text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">
-								Variants
-							</span>
-							<div className="flex flex-wrap gap-2">
-								{allVariants.map((v) => {
-									const active =
-										filters.variants.size === 0 || filters.variants.has(v);
-									return (
-										<button
-											type="button"
-											key={v}
-											onClick={() =>
-												toggleSetItem("variants", filters.variants, v)
-											}
-											className={`rounded px-2 py-1 text-xs font-medium ${
-												active
-													? "bg-blue-500 text-white"
-													: "border border-gray-300 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
-											}`}
-										>
-											{v}
-										</button>
-									);
-								})}
-							</div>
-						</div>
-
-						{/* HW acceleration */}
+						{/* HW acceleration on the selected device(s) */}
 						<TernaryGroup
-							label="HW acceleration"
+							label={
+								comparing
+									? "HW-accelerated (per device)"
+									: "HW-accelerated on this device"
+							}
 							value={filters.hwAcceleration}
 							options={[
 								["all", "All"],
-								["hw-only", "HW only"],
-								["sw-only", "SW only"],
+								["hw-used", "Yes"],
+								["no-hw", "No"],
 							]}
 							onChange={(v) =>
 								onFilterChange("hwAcceleration", v as HwAccelFilter)
@@ -285,9 +296,7 @@ export default function Controls({
 										<button
 											type="button"
 											key={bits}
-											onClick={() =>
-												toggleSetItem("outputBits", filters.outputBits, bits)
-											}
+											onClick={() => toggleOutputBits(bits)}
 											className={`rounded px-2 py-1 text-xs font-medium ${
 												active
 													? "bg-blue-500 text-white"

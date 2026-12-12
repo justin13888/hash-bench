@@ -1,26 +1,21 @@
-//! wyhash.
+//! wyhash — the current upstream "final4" revision via `wyhash-final4`
+//! (fastest in our bake-off). Earlier versions of this benchmark measured the
+//! obsolete v1 algorithm from the `wyhash` crate.
 
-use crate::registry::{always_available, Algorithm, Category, OutputBits, Runner};
-use std::hint::black_box;
-
-/// Hash data using wyhash.
-fn wyhash(data: &[u8]) {
-    black_box(wyhash::wyhash(data, 0));
-}
+use crate::registry::{Algorithm, Category, CrateFlag, OutputBits};
+use wyhash_final4::WyHash64;
+use wyhash_final4::generics::WyHashVariant;
 
 pub fn algorithms() -> Vec<Algorithm> {
-    vec![Algorithm {
-        name: "wyhash",
-        variant: "sw",
-        crate_name: "wyhash",
-        output: OutputBits::Fixed(64),
-        category: Category::NonCryptographic,
-        notes: "Used by Go runtime (maphash), Zig",
-        runner: Runner::SingleStream(wyhash),
-        available: always_available,
-        keyed: false,
-        dos_resistant: false,
-        hardware_required: false,
-        hardware_features: &[],
-    }]
+    vec![
+        Algorithm::new(
+            "wyhash",
+            "wyhash-final4",
+            OutputBits::Fixed(64),
+            Category::NonCryptographic,
+            hash!(int | d | WyHash64::with_seed(0).hash(d)),
+        )
+        .flags(&[CrateFlag::Stale, CrateFlag::LowAdoption])
+        .notes("final4 revision; basis of Go's runtime hash and Zig's std hash"),
+    ]
 }

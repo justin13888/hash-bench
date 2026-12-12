@@ -7,65 +7,115 @@ on:
     branches: [master]
 
 jobs:
-  rust-checks:
-    name: Rust (fmt + lint + features)
+  rust:
+    name: Rust (fmt, lint, tests, verify results)
     runs-on: ubuntu-latest
-    # +aes makes the ahash crate select its AES-NI hasher so the variant
-    # registers as [aes-ext]. Without it, ahash falls back to [sw] and the
-    # `verify` step diverges from results files generated on machines with
-    # target_feature=aes enabled.
-    env:
-      RUSTFLAGS: "-C target-feature=+aes"
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
+      - uses: actions/checkout@v7
         with:
-          toolchain: nightly-2025-10-17
-          components: rustfmt,clippy
-      - uses: Swatinem/rust-cache@v2
+          # `verify` checks that every result's commit is an ancestor of HEAD.
+          fetch-depth: 0
+      # Installs the toolchain pinned in rust-toolchain.toml (+ rust-cache).
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
       - name: Check formatting
         run: cargo fmt -- --check
-      - name: Clippy
+      - name: Clippy (all features)
         run: cargo clippy --all-targets --all-features -- -D warnings
-      - name: Check compilation
-        run: cargo check --all-targets
-      - name: Build minimal feature set
-        run: cargo build --no-default-features --features sha2
-      # Release-build the binary and confirm the hand-rolled SHA-1 sha-ext
-      # path actually emits SHA-NI opcodes. Catches regressions where a future
-      # refactor silently replaces the intrinsics with a generic fallback.
-      - name: Verify SHA-NI opcodes present in release binary
+      - name: Clippy (no default features)
+        run: cargo clippy --no-default-features --all-targets -- -D warnings
+      - name: Feature subsets compile
         run: |
-          cargo build --release --bin hash-bench
-          if ! objdump -d target/release/hash-bench \
-              | grep -Eq '\b(sha1rnds4|sha1nexte|sha1msg1|sha1msg2)\b'; then
-            echo "::error::SHA-NI opcodes missing from target/release/hash-bench — the sha-ext path was likely lost"
-            exit 1
-          fi
-          objdump -d target/release/hash-bench \
-            | grep -E '\b(sha1rnds4|sha1nexte|sha1msg1|sha1msg2)\b' \
-            | head -n 4
-      - name: Verify algorithms.json is up to date
+          cargo check --no-default-features --features sha2
+          cargo check --no-default-features --features crc
+          cargo check --no-default-features --features gxhash
+      - name: Tests (incl. known-answer + golden digests)
+        run: cargo test --all-features
+      - name: algorithms.json is up to date
         run: |
           cargo run --quiet -- metadata --output web/src/data/algorithms.json
           git diff --exit-code web/src/data/algorithms.json \
             || (echo "::error::web/src/data/algorithms.json is stale — run \`mise run gen-metadata\`" && exit 1)
-      - name: Verify results completeness
+      - name: Verify results (provenance, comparability, completeness)
         run: cargo run --quiet -- verify
 
-  web-checks:
-    name: Web (lint + typecheck)
+  android:
+    name: Android cross-build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@v7
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: taiki-e/install-action@v2
         with:
-          bun-version: latest
+          tool: cargo-ndk
+      - name: Build (arm64-v8a, release)
+        # The runner image ships an NDK; point cargo-ndk at it.
+        run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo ndk -t arm64-v8a --platform 26 build --release --bin hash-bench
+
+  ios:
+    name: iOS cross-build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: xcodegen
+      - name: Build static library
+        run: cargo build --release --target aarch64-apple-ios -p hash-bench-ios-ffi
+      - name: Build runner app (unsigned)
+        run: |
+          xcodegen generate --quiet --spec mobile/ios/project.yml --project mobile/ios
+          xcodebuild -quiet -project mobile/ios/HashBench.xcodeproj -scheme HashBench \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath target/ios-derived CODE_SIGNING_ALLOWED=NO build
+
+  web:
+    name: Web (lint, schema validation, typecheck, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Installs the bun version pinned in mise.toml.
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: bun
       - name: Install dependencies
         run: cd web && bun install --frozen-lockfile
       - name: Biome check
-        run: cd web && bunx biome check src/
-      - name: Process benchmark results (schema validation)
-        run: cd web && bun run prebuild
-      - name: TypeScript typecheck
-        run: cd web && tsc -b --noEmit
+        run: cd web && bun run check
+      - name: Typecheck
+        run: cd web && bun run typecheck
+      - name: Build (validates results against the JSON Schemas)
+        run: cd web && bun run build
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        with:
+          name: web-dist
+          path: web/dist
+
+  deploy:
+    name: Deploy to Cloudflare Pages
+    # Only verified results are ever deployed.
+    needs: [rust, web]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+    env:
+      # Secrets can't appear in `if:` directly; skip (rather than fail) when
+      # the repo has no Cloudflare credentials configured.
+      HAS_CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+    steps:
+      - if: env.HAS_CF_TOKEN != 'true'
+        run: echo "::notice::CLOUDFLARE_API_TOKEN is not set; skipping deploy."
+      - if: env.HAS_CF_TOKEN == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: web-dist
+          path: web/dist
+      - if: env.HAS_CF_TOKEN == 'true'
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy web/dist --project-name=hash-bench

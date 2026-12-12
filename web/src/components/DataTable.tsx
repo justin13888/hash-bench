@@ -1,42 +1,43 @@
 import { useCallback, useMemo, useState } from "react";
-import { algoKey, displayName, formatBytes, formatNs } from "../lib/format";
-import { adjacencyTierRanks } from "../lib/stats";
+import { formatBytes, formatNs } from "../lib/format";
+import { adjacencyTierRanks, ciSpread, isNoisy } from "../lib/stats";
 import type {
 	AlgorithmMeta,
 	BenchmarkResult,
 	FilterState,
 	Metric,
+	PlatformAlgorithm,
+	PlatformInfo,
 } from "../types";
+import { CrateCell, HwBadges } from "./ImplInfo";
 
 interface Props {
+	/** Rows already filtered to one device, one thread count and one size. */
 	benchmarks: BenchmarkResult[];
 	algorithms: Record<string, AlgorithmMeta>;
-	platformMap: Map<string, string>;
+	platform: PlatformInfo;
 	filters: FilterState;
 }
 
 type SortKey =
 	| "algorithm"
 	| "category"
-	| "platform"
+	| "crate"
 	| "throughput_bps"
 	| "mean_ns"
 	| "median_ns";
 
 interface Row extends BenchmarkResult {
+	meta: AlgorithmMeta | undefined;
+	impl: PlatformAlgorithm | undefined;
 	category: string;
-	display: string;
-	platform_name: string;
-	output_bits: number | null;
-	hardware_features: string[];
-	keyed: boolean;
-	dos_resistant: boolean;
+	crate: string;
 }
 
 export default function DataTable({
 	benchmarks,
 	algorithms,
-	platformMap,
+	platform,
 	filters,
 }: Props) {
 	const [sortKey, setSortKey] = useState<SortKey>("throughput_bps");
@@ -48,7 +49,12 @@ export default function DataTable({
 				setSortAsc((prev) => !prev);
 			} else {
 				setSortKey(key);
-				setSortAsc(key === "algorithm");
+				setSortAsc(
+					key === "algorithm" ||
+						key === "crate" ||
+						key === "mean_ns" ||
+						key === "median_ns",
+				);
 			}
 		},
 		[sortKey],
@@ -56,16 +62,14 @@ export default function DataTable({
 
 	const sorted = useMemo<Row[]>(() => {
 		const rows: Row[] = benchmarks.map((b) => {
-			const meta = algorithms[algoKey(b.algorithm, b.variant)];
+			const meta = algorithms[b.algorithm];
+			const impl = platform.algorithms[b.algorithm];
 			return {
 				...b,
+				meta,
+				impl,
 				category: meta?.category ?? "unknown",
-				display: displayName(b.algorithm, b.variant),
-				platform_name: platformMap.get(b.platform) ?? b.platform,
-				output_bits: meta?.output_bits ?? null,
-				hardware_features: meta?.hardware_features ?? [],
-				keyed: meta?.keyed ?? false,
-				dos_resistant: meta?.dos_resistant ?? false,
+				crate: impl?.crate ?? meta?.crate ?? "",
 			};
 		});
 
@@ -75,16 +79,16 @@ export default function DataTable({
 
 			switch (sortKey) {
 				case "algorithm":
-					va = `${a.algorithm.toLowerCase()}|${a.variant}`;
-					vb = `${b.algorithm.toLowerCase()}|${b.variant}`;
+					va = a.algorithm.toLowerCase();
+					vb = b.algorithm.toLowerCase();
 					break;
 				case "category":
 					va = a.category;
 					vb = b.category;
 					break;
-				case "platform":
-					va = a.platform_name;
-					vb = b.platform_name;
+				case "crate":
+					va = a.crate;
+					vb = b.crate;
 					break;
 				case "throughput_bps":
 					va = a.throughput_bps;
@@ -106,14 +110,14 @@ export default function DataTable({
 		});
 
 		return rows;
-	}, [benchmarks, algorithms, platformMap, sortKey, sortAsc]);
+	}, [benchmarks, algorithms, platform, sortKey, sortAsc]);
 
 	const tierRanks = useMemo(() => {
 		if (!filters.ciTieGrouping) return null;
 		// Tier ranks only make sense when sorting by a performance metric in the
 		// "best first" direction. Throughput is best when largest; latency when
-		// smallest. Other sort keys (algorithm/category/platform) don't carry a
-		// statistical ordering, so skip tier rendering for them.
+		// smallest. Other sort keys don't carry a statistical ordering, so skip
+		// tier rendering for them.
 		const metric: Metric | null =
 			sortKey === "throughput_bps" && !sortAsc
 				? "throughput"
@@ -131,6 +135,10 @@ export default function DataTable({
 
 	return (
 		<div className="overflow-x-auto rounded-lg border border-gray-200 bg-gray-50 dark:border-gray-800 dark:bg-gray-900">
+			<p className="px-3 pt-3 text-xs text-gray-500 dark:text-gray-400">
+				{platform.display_name} · {filters.threadCount} thread
+				{filters.threadCount === 1 ? "" : "s"} · {filters.size}
+			</p>
 			<table className="w-full text-sm">
 				<thead>
 					<tr>
@@ -144,17 +152,23 @@ export default function DataTable({
 						<Th onClick={() => handleSort("algorithm")}>
 							Algorithm{arrow("algorithm")}
 						</Th>
-						<Th>Variant</Th>
+						<Th onClick={() => handleSort("crate")}>
+							<abbr title="Rust crate and version benchmarked on this device">
+								Crate
+							</abbr>
+							{arrow("crate")}
+						</Th>
 						<Th onClick={() => handleSort("category")}>
 							Category{arrow("category")}
 						</Th>
 						<Th numeric>Bits</Th>
-						<Th>HW features</Th>
+						<Th>
+							<abbr title="Dedicated ISA features the implementation used on this device">
+								HW used
+							</abbr>
+						</Th>
 						<Th>Keyed</Th>
 						<Th>DoS-res.</Th>
-						<Th onClick={() => handleSort("platform")}>
-							Platform{arrow("platform")}
-						</Th>
 						<Th onClick={() => handleSort("throughput_bps")} numeric>
 							Throughput{arrow("throughput_bps")}
 						</Th>
@@ -170,7 +184,7 @@ export default function DataTable({
 				<tbody>
 					{sorted.map((b, i) => (
 						<tr
-							key={`${b.platform}-${b.algorithm}-${b.variant}`}
+							key={b.algorithm}
 							className="border-t border-gray-200 dark:border-gray-800"
 						>
 							{tierRanks && (
@@ -179,11 +193,11 @@ export default function DataTable({
 									{i > 0 && tierRanks[i] === tierRanks[i - 1] ? "=" : ""}
 								</td>
 							)}
-							<td className="px-3 py-2">{b.algorithm}</td>
+							<td className="px-3 py-2" title={b.meta?.notes}>
+								{b.algorithm}
+							</td>
 							<td className="px-3 py-2">
-								<code className="rounded bg-gray-200 px-1.5 py-0.5 text-xs dark:bg-gray-800">
-									{b.variant}
-								</code>
+								<CrateCell meta={b.meta} impl={b.impl} />
 							</td>
 							<td className="px-3 py-2">
 								<span
@@ -197,27 +211,13 @@ export default function DataTable({
 								</span>
 							</td>
 							<td className="px-3 py-2 text-right tabular-nums">
-								{b.output_bits ?? "—"}
+								{b.meta?.output_bits ?? "—"}
 							</td>
 							<td className="px-3 py-2">
-								{b.hardware_features.length === 0 ? (
-									<span className="text-gray-400">—</span>
-								) : (
-									<div className="flex flex-wrap gap-1">
-										{b.hardware_features.map((f) => (
-											<code
-												key={f}
-												className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-400"
-											>
-												{f}
-											</code>
-										))}
-									</div>
-								)}
+								<HwBadges features={b.impl?.hw_features_used ?? []} />
 							</td>
-							<td className="px-3 py-2">{b.keyed ? "✓" : ""}</td>
-							<td className="px-3 py-2">{b.dos_resistant ? "✓" : ""}</td>
-							<td className="px-3 py-2">{b.platform_name}</td>
+							<td className="px-3 py-2">{b.meta?.keyed ? "✓" : ""}</td>
+							<td className="px-3 py-2">{b.meta?.dos_resistant ? "✓" : ""}</td>
 							<td className="px-3 py-2 text-right tabular-nums">
 								{formatBytes(b.throughput_bps)}
 							</td>
@@ -229,6 +229,14 @@ export default function DataTable({
 							</td>
 							<td className="px-3 py-2 text-right tabular-nums">
 								{formatNs(b.ci_lower_ns)} – {formatNs(b.ci_upper_ns)}
+								{isNoisy(b) && (
+									<span
+										className="ml-1 text-amber-600"
+										title={`Noisy: the 95% CI spans ${(ciSpread(b) * 100).toFixed(0)}% of the median`}
+									>
+										⚠
+									</span>
+								)}
 							</td>
 						</tr>
 					))}

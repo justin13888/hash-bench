@@ -101,12 +101,20 @@ jobs:
     permissions:
       contents: read
       deployments: write
+    env:
+      # Secrets can't appear in `if:` directly; skip (rather than fail) when
+      # the repo has no Cloudflare credentials configured.
+      HAS_CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
     steps:
-      - uses: actions/download-artifact@v8
+      - if: env.HAS_CF_TOKEN != 'true'
+        run: echo "::notice::CLOUDFLARE_API_TOKEN is not set; skipping deploy."
+      - if: env.HAS_CF_TOKEN == 'true'
+        uses: actions/download-artifact@v8
         with:
           name: web-dist
           path: web/dist
-      - uses: cloudflare/wrangler-action@v4
+      - if: env.HAS_CF_TOKEN == 'true'
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

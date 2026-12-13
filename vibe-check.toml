@@ -1,0 +1,62 @@
+# vibe-check configuration, mirroring .github/workflows/ci.yml for a
+# side-by-side trial. Every key is documented by `vibe-check schema`.
+version = 1
+
+[rust]
+fmt = true
+clippy = true
+# CI runs `cargo test --all-features`.
+test = "cargo"
+features = "all"
+# Not run by the existing CI (no rustdoc gate, no deny.toml, no advisory scan).
+docs = false
+deny = false
+advisories = false
+msrv = false
+semver = false
+powerset = false
+unused-deps = false
+
+[js]
+package-manager = "bun"
+check = "biome"
+typecheck = "tsc"
+# web/package.json has no `test` script.
+test = "none"
+
+[[js.scope]]
+path = "web"
+
+# CI runs `biome check src/`; vibe-check runs biome over the whole package,
+# where web/package.json, the tsconfig files and vite.config.ts are not
+# biome-formatted today. Pre-existing findings do not block; new ones do.
+[baseline]
+"js.biome@web" = true
+
+[repo]
+# Not enforced by the existing CI (results commits use `results:`, bench
+# commits are free-form).
+commits = "none"
+actions = []
+shell = []
+toml = "none"
+typos = false
+deps = "none"
+
+# CI: "algorithms.json is up to date".
+[[repo.freshness]]
+name = "algorithms-json"
+command = ["cargo", "run", "--quiet", "--", "metadata", "--output", "web/src/data/algorithms.json"]
+
+# CI: "Verify results (provenance, comparability, completeness)". Writes
+# nothing; a non-zero exit fails the check.
+[[repo.freshness]]
+name = "verify-results"
+command = ["cargo", "run", "--quiet", "--", "verify"]
+
+# CI: "Build (validates results against the JSON Schemas)", which also runs
+# `tsc -b`. js.typecheck runs `tsc --noEmit` against web/tsconfig.json, a
+# solution file with `"files": []`, so on its own it type-checks nothing.
+[[repo.freshness]]
+name = "web-build"
+command = ["bun", "--cwd", "web", "run", "build"]
